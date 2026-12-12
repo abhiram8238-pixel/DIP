@@ -1,11 +1,10 @@
-"""Forensic Pixel-Level Face Morphing Detection Workstation (Pure Classical DIP)."""
+"""PixelMorph — Clean Classical DIP Face Morphing Detection Workstation."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
-import cv2
 import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
@@ -16,7 +15,6 @@ from modules.face_detection import (
     detect_faces_haar,
     draw_face_detections,
 )
-from modules.morphing_analysis import FORENSIC_DISCLAIMER
 from modules.pipeline import run_full_analysis_pipeline
 from modules.preprocessing import PreprocessingConfig
 from modules.reporting import (
@@ -40,25 +38,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 CSS_PATH = PROJECT_ROOT / "assets" / "styles" / "forensic.css"
 SAMPLES_DIR = PROJECT_ROOT / "samples"
 
-NAV_OPTIONS = [
-    "Dashboard",
-    "Analysis Workspace",
-    "Results Dashboard",
-    "Reports",
-]
-
-MODULE_CATALOG = [
-    ("01 · Image Input & Validation", "Format verification (JPG/JPEG/PNG), EXIF normalization, SHA-256 fingerprint, webcam capture."),
-    ("02 · Spatial Preprocessing", "Resizing, RGB/Grayscale conversion, CLAHE & histogram equalization, Gaussian, Median, Bilateral denoising."),
-    ("03 · Haar Cascade Localization", "Viola-Jones frontalface_default & alt2 cascades, IoU NMS deduplication, manual ROI fallback."),
-    ("04 · RGB Statistical Analysis", "Channel PDFs, mean, std, variance, skewness, kurtosis, Shannon entropy, cross-region Chi-Square."),
-    ("05 · LBP Texture Forensics", "Vectorized 8-neighbor Local Binary Patterns (256-bin & 59-bin uniform), energy, entropy, texture maps."),
-    ("06 · Smoothness Forensics", "Laplacian variance, 9x9 box local intensity variance, Gaussian blur-loss decay, gradient magnitude."),
-    ("07 · 8-Region Anatomy", "Independent Forehead, Eyes, Nose, Cheeks, Mouth, Chin statistics + color-coded status overlays."),
-    ("08 · Classical Edge & Seam Analysis", "Sobel gradient, adaptive Canny hysteresis, Laplacian zero-crossings, boundary transition ratios."),
-    ("09 · Explainable Rule-Based Scoring", "Weighted deterministic heuristic indicators (100% transparent math, zero ML classifiers)."),
-    ("10 · Multi-Page PDF Reporting", "5-page forensic A4 PDF report with figures, measurements, explanations, and analysis archive."),
-]
+VIEWS = ["Analyze", "Forensic Breakdown", "Reports"]
 
 
 def _inject_theme_css() -> None:
@@ -68,7 +48,7 @@ def _inject_theme_css() -> None:
 
 def _init_session_state() -> None:
     defaults: dict[str, Any] = {
-        "active_nav": "Dashboard",
+        "nav_view": "Analyze",
         "loaded_bytes": None,
         "loaded_filename": None,
         "last_result": None,
@@ -81,7 +61,7 @@ def _init_session_state() -> None:
             st.session_state[key] = value
 
 
-def _load_sample_into_state(sample_path: Path) -> None:
+def _load_sample(sample_path: Path) -> None:
     if not sample_path.exists():
         st.error(f"Sample fixture not found: {sample_path}")
         return
@@ -90,7 +70,7 @@ def _load_sample_into_state(sample_path: Path) -> None:
     st.session_state["last_result"] = None
     st.session_state["last_pdf_path"] = None
     st.session_state["last_pdf_bytes"] = None
-    st.session_state["active_nav"] = "Analysis Workspace"
+    st.session_state["nav_view"] = "Analyze"
 
 
 def _record_history_once(result: dict[str, Any], pdf_path: str | None = None) -> None:
@@ -117,32 +97,7 @@ def _record_history_once(result: dict[str, Any], pdf_path: str | None = None) ->
     )
 
 
-def _render_hero(eyebrow: str, title: str, subtitle: str) -> None:
-    st.markdown(
-        f"""
-        <div class="forensic-hero">
-          <div class="forensic-hero-eyebrow">{eyebrow}</div>
-          <div class="forensic-hero-title">{title}</div>
-          <p class="forensic-hero-subtitle">{subtitle}</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
-def _render_section_header(title: str, tag: str) -> None:
-    st.markdown(
-        f"""
-        <div class="section-header">
-          <h3>{title}</h3>
-          <span class="section-tag">{tag}</span>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
-def _tier_badge_html(tier_code: str, label: str) -> str:
+def _tier_badge(tier_code: str, label: str) -> str:
     cls = {
         "low": "badge-low",
         "moderate": "badge-moderate",
@@ -151,286 +106,139 @@ def _tier_badge_html(tier_code: str, label: str) -> str:
     return f'<span class="badge-pill {cls}">{label}</span>'
 
 
-def _render_sidebar() -> str:
-    with st.sidebar:
-        st.markdown(
-            """
-            <div style="padding: 0.4rem 0 0.8rem 0;">
-              <div style="font-family: ui-monospace, monospace; font-size: 0.72rem; letter-spacing: 0.14em; color: #00D4FF;">
-                CLASSICAL DIP FORENSICS
-              </div>
-              <div style="font-size: 1.18rem; font-weight: 700; color: #F8FAFC; margin-top: 0.2rem;">
-                PixelMorph Inspector
-              </div>
-              <div style="font-size: 0.78rem; color: #94A3B8; margin-top: 0.25rem;">
-                Pure OpenCV · NumPy · Matplotlib · Pillow
-              </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        current_idx = NAV_OPTIONS.index(st.session_state["active_nav"])
-        nav = st.radio(
-            "Workstation Navigation",
-            NAV_OPTIONS,
-            index=current_idx,
-            label_visibility="collapsed",
-        )
-        if nav != st.session_state["active_nav"]:
-            st.session_state["active_nav"] = nav
-            st.rerun()
-
-        st.markdown("---")
-        st.markdown("**Quick Sample Fixtures**")
-        c1, c2 = st.columns(2)
-        if c1.button("Genuine", width="stretch", help="Load sample_genuine.png"):
-            _load_sample_into_state(SAMPLES_DIR / "sample_genuine.png")
-            st.rerun()
-        if c2.button("Morphed Sim", width="stretch", help="Load sample_morphed_sim.png"):
-            _load_sample_into_state(SAMPLES_DIR / "sample_morphed_sim.png")
-            st.rerun()
-
-        st.markdown("---")
-        res = st.session_state.get("last_result")
-        if res is not None:
-            morph = res["morphing"]
-            st.markdown("**Active Analysis**")
-            st.markdown(
-                f"""
-                <div class="kpi-card" style="padding: 0.85rem 1rem;">
-                  <div class="kpi-label">{res['metadata']['filename']}</div>
-                  <div class="kpi-value">{morph['suspicion_score']:.1f} <span style="font-size:0.9rem;color:#94A3B8;">/ 100</span></div>
-                  <div style="margin-top:0.45rem;">{_tier_badge_html(morph['tier_code'], morph['risk_tier'])}</div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-        else:
-            st.info("No image analyzed yet. Load a sample or upload a portrait in Analysis Workspace.")
-
-        st.markdown("---")
-        st.caption(
-            "Zero AI / ML / DL Constraint Active: "
-            "No neural networks, CNNs, or pretrained predictive classifiers are used."
-        )
-    return st.session_state["active_nav"]
+def _on_nav_change() -> None:
+    picked = st.session_state.get("nav_segmented")
+    if picked in VIEWS:
+        st.session_state["nav_view"] = picked
 
 
-def _render_dashboard() -> None:
-    _render_hero(
-        "DIGITAL IMAGE PROCESSING · FORENSIC WORKSTATION",
-        "Face Morphing Detection Using Pixel-Level Digital Image Processing",
-        "Explainable spatial-domain screening using Haar Cascade localization, RGB distribution moments, "
-        "8-neighbor Local Binary Patterns (LBP), Laplacian & local-variance smoothness analysis, Sobel/Canny/Laplacian "
-        "edge continuity, and 8-region anatomical consistency — strictly without AI/ML/DL.",
+def _render_top_bar() -> str:
+    st.markdown(
+        """
+        <div class="brand-bar">
+          <div>
+            <div class="brand-title">PixelMorph</div>
+            <div class="brand-subtitle">Face Morphing Detection via Pixel-Level Digital Image Processing</div>
+          </div>
+          <span class="brand-chip">Pure DIP · Zero AI / ML</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
     history = load_analysis_history()
-    pdf_files = sorted(REPORTS_DIR.glob("*.pdf"), key=lambda p: p.stat().st_mtime, reverse=True)
+    pdf_count = len(list(REPORTS_DIR.glob("*.pdf")))
     res = st.session_state.get("last_result")
 
-    c1, c2, c3, c4 = st.columns(4)
-    with c1:
+    nav_col, stat_col = st.columns([1.4, 1.0])
+    with nav_col:
+        st.session_state["nav_segmented"] = st.session_state["nav_view"]
+        st.segmented_control(
+            "Navigation",
+            VIEWS,
+            selection_mode="single",
+            key="nav_segmented",
+            on_change=_on_nav_change,
+            label_visibility="collapsed",
+        )
+
+    with stat_col:
+        score_txt = f"{res['morphing']['suspicion_score']:.1f}/100" if res else "--"
         st.markdown(
             f"""
-            <div class="kpi-card">
-              <div class="kpi-label">Total Images Analyzed</div>
-              <div class="kpi-value">{len(history)}</div>
-              <div class="kpi-meta">Persisted in forensic ledger</div>
+            <div class="metric-strip" style="justify-content:flex-end; padding-top:0.2rem;">
+              <div><span class="metric-item-label">Analyzed </span><span class="metric-item-val">{len(history)}</span></div>
+              <div><span class="metric-item-label">PDFs </span><span class="metric-item-val">{pdf_count}</span></div>
+              <div><span class="metric-item-label">Active Score </span><span class="metric-item-val">{score_txt}</span></div>
             </div>
             """,
             unsafe_allow_html=True,
         )
-    with c2:
+
+    return st.session_state["nav_view"]
+
+
+def _render_analyze_view() -> None:
+    in_col, sample_col = st.columns([1.55, 1.0])
+    with in_col:
+        input_mode = st.radio(
+            "Input",
+            ["Upload Image", "Webcam"],
+            horizontal=True,
+            label_visibility="collapsed",
+        )
+        if input_mode == "Upload Image":
+            uploaded = st.file_uploader(
+                "Drop a JPG, JPEG, or PNG portrait (max 20 MB)",
+                type=["jpg", "jpeg", "png"],
+                key="main_uploader",
+            )
+            if uploaded is not None:
+                raw = uploaded.getvalue()
+                if raw != st.session_state.get("loaded_bytes"):
+                    st.session_state["loaded_bytes"] = raw
+                    st.session_state["loaded_filename"] = uploaded.name
+                    st.session_state["last_result"] = None
+                    st.session_state["last_pdf_path"] = None
+                    st.session_state["last_pdf_bytes"] = None
+        else:
+            cam = st.camera_input("Capture portrait frame")
+            if cam is not None:
+                raw = cam.getvalue()
+                if raw != st.session_state.get("loaded_bytes"):
+                    st.session_state["loaded_bytes"] = raw
+                    st.session_state["loaded_filename"] = "webcam_capture.jpg"
+                    st.session_state["last_result"] = None
+                    st.session_state["last_pdf_path"] = None
+                    st.session_state["last_pdf_bytes"] = None
+
+    with sample_col:
         st.markdown(
-            f"""
-            <div class="kpi-card">
-              <div class="kpi-label">Archived PDF Reports</div>
-              <div class="kpi-value">{len(pdf_files)}</div>
-              <div class="kpi-meta">5-page A4 forensic dossiers</div>
-            </div>
-            """,
+            "<div style='font-size:0.84rem;color:#4B5563;margin-bottom:0.45rem;font-weight:500;'>Quick Test Samples</div>",
             unsafe_allow_html=True,
         )
-    with c3:
-        st.markdown(
-            """
-            <div class="kpi-card">
-              <div class="kpi-label">Active DIP Modules</div>
-              <div class="kpi-value">10 / 10</div>
-              <div class="kpi-meta">100% Classical Math Pipeline</div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    with c4:
-        score_txt = f"{res['morphing']['suspicion_score']:.1f}" if res else (
-            f"{history[0]['suspicion_score']:.1f}" if history else "--"
-        )
-        tier_txt = res["morphing"]["risk_tier"] if res else (
-            history[0]["risk_tier"] if history else "Awaiting sample"
-        )
-        st.markdown(
-            f"""
-            <div class="kpi-card">
-              <div class="kpi-label">Latest Suspicion Index</div>
-              <div class="kpi-value">{score_txt}</div>
-              <div class="kpi-meta">{tier_txt}</div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-    _render_section_header("Quick Launch & Image Upload", "MODULE 01")
-    ql1, ql2 = st.columns([1.4, 1.0])
-    with ql1:
-        quick_file = st.file_uploader(
-            "Upload JPG, JPEG, or PNG portrait to launch analysis immediately",
-            type=["jpg", "jpeg", "png"],
-            key="dashboard_quick_upload",
-        )
-        if quick_file is not None:
-            st.session_state["loaded_bytes"] = quick_file.getvalue()
-            st.session_state["loaded_filename"] = quick_file.name
-            st.session_state["last_result"] = None
-            st.session_state["last_pdf_path"] = None
-            st.session_state["last_pdf_bytes"] = None
-            st.session_state["active_nav"] = "Analysis Workspace"
+        s1, s2 = st.columns(2)
+        if s1.button("Genuine Sample", width="stretch"):
+            _load_sample(SAMPLES_DIR / "sample_genuine.png")
             st.rerun()
-
-    with ql2:
-        st.markdown(
-            """
-            <div class="module-card" style="margin-bottom:0.65rem;">
-              <div class="module-card-title">Instant Guided Actions</div>
-              <div class="module-card-desc">Open the interactive workspace, compare genuine vs. morphed-simulated test phantoms, or inspect archived PDF dossiers.</div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-        b1, b2 = st.columns(2)
-        if b1.button("Open Workspace →", type="primary", width="stretch"):
-            st.session_state["active_nav"] = "Analysis Workspace"
+        if s2.button("Morphed Sim Sample", width="stretch"):
+            _load_sample(SAMPLES_DIR / "sample_morphed_sim.png")
             st.rerun()
-        if b2.button("View Reports →", width="stretch"):
-            st.session_state["active_nav"] = "Reports"
-            st.rerun()
-
-    _render_section_header("Recent Analysis History", "FORENSIC LEDGER")
-    if history:
-        df_hist = pd.DataFrame(history[:10])[
-            ["timestamp", "filename", "dimensions", "face_source", "suspicion_score", "risk_tier"]
-        ]
-        df_hist.columns = ["Timestamp", "Filename", "Dimensions", "Localization", "Score (/100)", "Heuristic Tier"]
-        st.dataframe(df_hist, width="stretch", hide_index=True)
-    else:
-        st.info("No analyses recorded yet. Upload an image or load a sample fixture to begin.")
-
-    _render_section_header("Traditional DIP Architecture Modules", "10 STAGES")
-    left_col, right_col = st.columns(2)
-    for idx, (m_title, m_desc) in enumerate(MODULE_CATALOG):
-        target_col = left_col if idx % 2 == 0 else right_col
-        target_col.markdown(
-            f"""
-            <div class="module-card">
-              <div class="module-card-title">{m_title}</div>
-              <div class="module-card-desc">{m_desc}</div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-
-def _render_analysis_workspace() -> None:
-    _render_hero(
-        "MODULE 01 – 03 · INPUT, PREPROCESSING & HAAR LOCALIZATION",
-        "Analysis Workspace",
-        "Upload an image, capture from webcam, or load a test fixture. Inspect Haar Cascade face detection, "
-        "override with manual ROI selection if needed, and verify spatial preprocessing transformations before forensic scoring.",
-    )
-
-    # Input selector
-    source_mode = st.radio(
-        "Image Input Source",
-        ["Upload File (JPG/JPEG/PNG)", "Webcam Capture", "Built-in Sample Fixtures"],
-        horizontal=True,
-    )
-
-    if source_mode == "Upload File (JPG/JPEG/PNG)":
-        uploaded = st.file_uploader(
-            "Select image file (max 20 MB)",
-            type=["jpg", "jpeg", "png"],
-            key="workspace_uploader",
-        )
-        if uploaded is not None:
-            raw = uploaded.getvalue()
-            if raw != st.session_state.get("loaded_bytes"):
-                st.session_state["loaded_bytes"] = raw
-                st.session_state["loaded_filename"] = uploaded.name
-                st.session_state["last_result"] = None
-                st.session_state["last_pdf_path"] = None
-                st.session_state["last_pdf_bytes"] = None
-
-    elif source_mode == "Webcam Capture":
-        cam_shot = st.camera_input("Capture portrait frame via browser webcam")
-        if cam_shot is not None:
-            raw = cam_shot.getvalue()
-            if raw != st.session_state.get("loaded_bytes"):
-                st.session_state["loaded_bytes"] = raw
-                st.session_state["loaded_filename"] = "webcam_capture.jpg"
-                st.session_state["last_result"] = None
-                st.session_state["last_pdf_path"] = None
-                st.session_state["last_pdf_bytes"] = None
-
-    else:
-        sc1, sc2, _ = st.columns([1, 1, 2])
-        if sc1.button("Load sample_genuine.png", width="stretch"):
-            _load_sample_into_state(SAMPLES_DIR / "sample_genuine.png")
-            st.rerun()
-        if sc2.button("Load sample_morphed_sim.png", width="stretch"):
-            _load_sample_into_state(SAMPLES_DIR / "sample_morphed_sim.png")
-            st.rerun()
+        st.caption("Haar Cascade detection, RGB moments, LBP texture, smoothness, edges, and 8-region scoring run locally.")
 
     raw_bytes = st.session_state.get("loaded_bytes")
     filename = st.session_state.get("loaded_filename") or "image.png"
 
     if not raw_bytes:
-        st.info("Select an image above (upload, webcam, or sample fixture) to initialize the DIP pipeline.")
+        st.info("Upload an image above or click a quick test sample to run the DIP analysis.")
         return
 
-    # Module 1: Validate and decode
     try:
         rgb_image, metadata = load_image_from_bytes(raw_bytes, filename=filename)
     except ImageValidationError as exc:
-        st.error(f"Input Validation Error: {exc}")
+        st.error(f"Invalid image: {exc}")
         return
 
     img_h, img_w = rgb_image.shape[:2]
 
-    # Pipeline controls
-    with st.expander("Pipeline & Filter Controls (Haar Cascade + Preprocessing)", expanded=True):
-        ctrl1, ctrl2, ctrl3 = st.columns(3)
-        with ctrl1:
-            loc_mode = st.radio(
-                "Face Localization Mode",
-                ["Automatic (Haar Cascade)", "Manual ROI Selection"],
-                horizontal=False,
-            )
+    # Advanced filter & Haar settings collapsed by default to keep UI uncluttered
+    with st.expander("Detection & Preprocessing Settings", expanded=False):
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            loc_mode = st.radio("Face Localization", ["Automatic (Haar)", "Manual ROI"])
             haar_scale = st.slider("Haar scaleFactor", 1.05, 1.30, 1.10, 0.01)
             haar_neighbors = st.slider("Haar minNeighbors", 2, 10, 5, 1)
-        with ctrl2:
-            padding_ratio = st.slider("Face Crop Padding Ratio", 0.05, 0.35, 0.20, 0.05)
-            gauss_ksize = st.select_slider("Gaussian Kernel Size", options=[3, 5, 7, 9], value=5)
+        with c2:
+            padding_ratio = st.slider("Crop Padding", 0.05, 0.35, 0.20, 0.05)
+            gauss_ksize = st.select_slider("Gaussian Kernel", options=[3, 5, 7, 9], value=5)
             gauss_sigma = st.slider("Gaussian Sigma", 0.5, 3.0, 1.2, 0.1)
-        with ctrl3:
-            median_ksize = st.select_slider("Median Kernel Size", options=[3, 5, 7], value=5)
+        with c3:
+            median_ksize = st.select_slider("Median Kernel", options=[3, 5, 7], value=5)
             clahe_clip = st.slider("CLAHE Clip Limit", 1.0, 5.0, 2.0, 0.25)
             bilateral_sc = st.slider("Bilateral sigmaColor", 15.0, 90.0, 45.0, 5.0)
 
-    # Module 3: Localization preview & face selection
     auto_candidates: list[FaceCandidate] = []
-    if loc_mode == "Automatic (Haar Cascade)":
+    if loc_mode == "Automatic (Haar)":
         auto_candidates = detect_faces_haar(
             rgb_image,
             scale_factor=haar_scale,
@@ -440,25 +248,20 @@ def _render_analysis_workspace() -> None:
     manual_bbox: tuple[int, int, int, int] | None = None
     selected_face_index = 0
 
-    if loc_mode == "Automatic (Haar Cascade)" and auto_candidates:
+    if loc_mode == "Automatic (Haar)" and auto_candidates:
         if len(auto_candidates) > 1:
-            face_labels = [
-                f"Face #{c.index + 1} ({c.w}x{c.h} px at [{c.x},{c.y}] via {c.source})"
+            labels = [
+                f"Face #{c.index + 1} ({c.w}x{c.h} px via {c.source})"
                 for c in auto_candidates
             ]
-            chosen_lbl = st.selectbox("Multiple faces detected — select target face:", face_labels)
-            selected_face_index = face_labels.index(chosen_lbl)
+            chosen = st.selectbox("Multiple faces detected:", labels)
+            selected_face_index = labels.index(chosen)
         preview_vis = draw_face_detections(
             rgb_image, auto_candidates, selected_index=selected_face_index
         )
-        active_loc_ok = True
     else:
-        if loc_mode == "Automatic (Haar Cascade)" and not auto_candidates:
-            st.warning(
-                "Haar Cascade Classifiers did not detect a frontal face automatically. "
-                "Adjust scaleFactor/minNeighbors or use the Manual ROI sliders below."
-            )
-        active_loc_ok = True
+        if loc_mode == "Automatic (Haar)" and not auto_candidates:
+            st.warning("Haar Cascade found no frontal face automatically. Adjust the manual ROI sliders below.")
         mc1, mc2, mc3, mc4 = st.columns(4)
         def_w = max(48, img_w // 2)
         def_h = max(48, img_h // 2)
@@ -471,10 +274,12 @@ def _render_analysis_workspace() -> None:
         mw = mc3.slider("ROI Width", 32, max_w, min(max_w, max(32, def_w)))
         mh = mc4.slider("ROI Height", 32, max_h, min(max_h, max(32, def_h)))
         manual_bbox = (mx, my, mw, mh)
-        manual_cand = create_manual_candidate(rgb_image, mx, my, mw, mh, index=0)
-        preview_vis = draw_face_detections(rgb_image, [manual_cand], selected_index=0)
+        preview_vis = draw_face_detections(
+            rgb_image,
+            [create_manual_candidate(rgb_image, mx, my, mw, mh, index=0)],
+            selected_index=0,
+        )
 
-    # Execute pipeline automatically so workspace stays live and reactive
     cfg = PreprocessingConfig(
         target_size=(256, 256),
         gaussian_ksize=int(gauss_ksize),
@@ -484,86 +289,86 @@ def _render_analysis_workspace() -> None:
         bilateral_sigma_color=float(bilateral_sc),
         bilateral_sigma_space=float(bilateral_sc),
     )
+    result = run_full_analysis_pipeline(
+        rgb_image=rgb_image,
+        metadata=metadata,
+        selected_face_index=selected_face_index,
+        manual_bbox=manual_bbox,
+        preproc_config=cfg,
+        haar_scale_factor=haar_scale,
+        haar_min_neighbors=haar_neighbors,
+        padding_ratio=padding_ratio,
+    )
+    st.session_state["last_result"] = result
+    _record_history_once(result)
+    morph = result["morphing"]
 
-    if active_loc_ok:
-        result = run_full_analysis_pipeline(
-            rgb_image=rgb_image,
-            metadata=metadata,
-            selected_face_index=selected_face_index,
-            manual_bbox=manual_bbox,
-            preproc_config=cfg,
-            haar_scale_factor=haar_scale,
-            haar_min_neighbors=haar_neighbors,
-            padding_ratio=padding_ratio,
+    # Clean 2-column primary stage: Visual Localization + Instant Result Card
+    left_stage, right_stage = st.columns([1.25, 1.0])
+
+    with left_stage:
+        v1, v2, v3 = st.columns([1.15, 1.15, 0.85])
+        v1.image(rgb_image, caption=f"Original ({img_w}x{img_h})", width="stretch")
+        v2.image(preview_vis, caption=f"Localized ({result['selected_face_source']})", width="stretch")
+        v3.image(result["face_rgb"], caption="256x256 Raw Crop", width="stretch")
+
+    with right_stage:
+        st.markdown(
+            f"""
+            <div class="surface-card">
+              <div class="metric-item-label">Heuristic Suspicion Score</div>
+              <div style="display:flex;align-items:baseline;gap:0.5rem;margin:0.25rem 0 0.55rem 0;">
+                <span style="font-family:ui-monospace,monospace;font-size:2.3rem;font-weight:800;color:#111827;">
+                  {morph['suspicion_score']:.2f}
+                </span>
+                <span style="color:#6B7280;font-size:1rem;">/ 100</span>
+                <span style="margin-left:auto;">{_tier_badge(morph['tier_code'], morph['risk_tier'])}</span>
+              </div>
+              <p style="font-size:0.88rem;color:#4B5563;margin:0 0 0.75rem 0;line-height:1.45;">
+                {morph['summary_statement']}
+              </p>
+              <div style="font-size:0.8rem;color:#6B7280;font-family:ui-monospace,monospace;">
+                File: {metadata['filename']} · Size: {metadata['file_size_kb']} KB · Flagged Zones: {len(morph['flagged_regions'])}
+              </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
-        st.session_state["last_result"] = result
-        _record_history_once(result)
 
-        # Pipeline status stepper
-        st.markdown("<div style='margin:0.65rem 0;'></div>", unsafe_allow_html=True)
-        step_cols = st.columns(5)
-        steps_labels = [
-            f"1. Validated ({metadata['format']})",
-            f"2. Face Localized ({result['selected_face_source']})",
-            "3. Preprocessed (256x256)",
-            "4. RGB / LBP / Edge / Region",
-            f"5. Score: {result['morphing']['suspicion_score']:.1f}/100",
-        ]
-        for col, lbl in zip(step_cols, steps_labels):
-            col.markdown(f'<div class="pipeline-step done">✓ {lbl}</div>', unsafe_allow_html=True)
-
-        # Visual side-by-side panels
-        _render_section_header("Input, Face Localization & Crop Normalization", "MODULES 01 & 03")
-        v1, v2, v3, v4 = st.columns([1.25, 1.25, 0.9, 0.9])
-        v1.image(rgb_image, caption=f"Original ({img_w}x{img_h} {metadata['format']})", width="stretch")
-        v2.image(preview_vis, caption="Haar / ROI Localization Overlay", width="stretch")
-        v3.image(result["face_rgb"], caption="Normalized Raw Face (256x256)", width="stretch")
-        v4.image(result["preprocessing"]["enhanced_rgb"], caption="Denoised + CLAHE Enhanced", width="stretch")
-
-        # Metadata strip
-        st.caption(
-            f"SHA-256: `{metadata['sha256']}` · Size: `{metadata['file_size_kb']} KB` · "
-            f"Crop ROI: `{result['crop_box']}` · Haar Eyes Detected: `{len(result['mapped_eyes'])}`"
-        )
-
-        # Preprocessing grid + metrics table
-        _render_section_header("Spatial Preprocessing Comparisons", "MODULE 02")
-        fig_prep = plot_preprocessing_grid(result["preprocessing"], theme="dark")
-        st.pyplot(fig_prep, width="stretch")
-        plt.close(fig_prep)
-
-        cmp_rows = []
-        for name, metrics in result["preprocessing"]["comparisons"].items():
-            cmp_rows.append({"Comparison": name.replace("_", " ").title(), **metrics})
-        st.dataframe(pd.DataFrame(cmp_rows), width="stretch", hide_index=True)
-
-        # Quick navigation CTA
-        cta1, cta2, _ = st.columns([1.1, 1.1, 2.0])
-        if cta1.button("Open Results Dashboard →", type="primary", width="stretch"):
-            st.session_state["active_nav"] = "Results Dashboard"
+        act1, act2 = st.columns(2)
+        if act1.button("Full Breakdown →", type="primary", width="stretch"):
+            st.session_state["nav_view"] = "Forensic Breakdown"
             st.rerun()
-        if cta2.button("Go to PDF Reporting →", width="stretch"):
-            st.session_state["active_nav"] = "Reports"
+        if act2.button("Export PDF Report", width="stretch"):
+            pdf_path = generate_pdf_report(result)
+            st.session_state["last_pdf_path"] = str(pdf_path)
+            st.session_state["last_pdf_bytes"] = pdf_path.read_bytes()
+            _record_history_once(result, pdf_path=str(pdf_path))
+            st.session_state["nav_view"] = "Reports"
             st.rerun()
 
-
-def _render_results_dashboard() -> None:
-    _render_hero(
-        "MODULES 04 – 09 · MULTI-DOMAIN FORENSIC MEASUREMENTS & EXPLAINABLE ASSESSMENT",
-        "Results Dashboard",
-        "Inspect channel intensity statistics, Local Binary Pattern micro-texture maps, Laplacian & local-variance "
-        "smoothness heatmaps, classical edge continuity, 8-region anatomical profiles, and weighted heuristic indicators.",
+    st.markdown(
+        f'<div class="disclaimer-note"><strong>Disclaimer:</strong> {morph["disclaimer"]}</div>',
+        unsafe_allow_html=True,
     )
 
+    with st.expander("Preprocessing Before & After Comparisons (Gaussian, Median, CLAHE, Noise Residual)", expanded=False):
+        fig_prep = plot_preprocessing_grid(result["preprocessing"], theme="light")
+        st.pyplot(fig_prep, width="stretch")
+        plt.close(fig_prep)
+        cmp_rows = [
+            {"Comparison": name.replace("_", " ").title(), **metrics}
+            for name, metrics in result["preprocessing"]["comparisons"].items()
+        ]
+        st.dataframe(pd.DataFrame(cmp_rows), width="stretch", hide_index=True)
+
+
+def _render_breakdown_view() -> None:
     result = st.session_state.get("last_result")
     if result is None:
-        st.warning("No completed analysis is currently loaded.")
-        c1, c2, _ = st.columns([1, 1, 2])
-        if c1.button("Open Analysis Workspace", type="primary", width="stretch"):
-            st.session_state["active_nav"] = "Analysis Workspace"
-            st.rerun()
-        if c2.button("Analyze Genuine Sample", width="stretch"):
-            _load_sample_into_state(SAMPLES_DIR / "sample_genuine.png")
+        st.info("No active image analyzed yet. Load or upload an image in the Analyze view first.")
+        if st.button("Go to Analyze", type="primary"):
+            st.session_state["nav_view"] = "Analyze"
             st.rerun()
         return
 
@@ -574,169 +379,125 @@ def _render_results_dashboard() -> None:
     edg_res = result["edge"]
     reg_res = result["region"]
 
-    # Executive Suspicion Score Panel
-    sc_left, sc_right = st.columns([1.05, 1.55])
-    with sc_left:
+    # Clean balanced top row: Score summary + Indicator chart
+    c_score, c_chart = st.columns([1.0, 1.7])
+    with c_score:
         st.markdown(
             f"""
-            <div class="score-panel">
-              <div class="kpi-label">Normalized Heuristic Suspicion Score</div>
-              <div style="display:flex;align-items:baseline;gap:0.7rem;margin:0.35rem 0 0.6rem 0;">
-                <span style="font-family:ui-monospace,monospace;font-size:2.6rem;font-weight:800;color:#F8FAFC;">
+            <div class="surface-card" style="height:100%;">
+              <div class="metric-item-label">{result['metadata']['filename']} · {result['selected_face_source']}</div>
+              <div style="display:flex;align-items:baseline;gap:0.5rem;margin:0.35rem 0 0.55rem 0;">
+                <span style="font-family:ui-monospace,monospace;font-size:2.4rem;font-weight:800;color:#111827;">
                   {morph['suspicion_score']:.2f}
                 </span>
-                <span style="font-size:1.05rem;color:#94A3B8;">/ 100.0</span>
+                <span style="color:#6B7280;">/ 100</span>
               </div>
-              <div style="margin-bottom:0.8rem;">
-                {_tier_badge_html(morph['tier_code'], morph['risk_tier'])}
-              </div>
-              <p style="font-size:0.9rem;color:#CBD5E1;line-height:1.5;margin:0;">
+              <div style="margin-bottom:0.7rem;">{_tier_badge(morph['tier_code'], morph['risk_tier'])}</div>
+              <p style="font-size:0.88rem;color:#4B5563;line-height:1.45;margin:0;">
                 {morph['summary_statement']}
               </p>
-              <div class="disclaimer-banner">
-                <strong>Forensic Disclaimer:</strong> {morph['disclaimer']}
-              </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
-
-    with sc_right:
-        fig_ind = plot_morphing_indicators(morph, theme="dark")
+    with c_chart:
+        fig_ind = plot_morphing_indicators(morph, theme="light")
         st.pyplot(fig_ind, width="stretch")
         plt.close(fig_ind)
 
-    # Detailed Tabs
-    tab_overview, tab_rgb, tab_lbp, tab_smooth, tab_edge, tab_region, tab_ledger = st.tabs(
-        [
-            "Explainable Findings",
-            "RGB Statistics",
-            "LBP Texture",
-            "Smoothness Analysis",
-            "Edge & Seam Analysis",
-            "8-Region Anatomy",
-            "Mathematical Ledger",
-        ]
+    st.markdown(
+        f'<div class="disclaimer-note"><strong>Disclaimer:</strong> {morph["disclaimer"]}</div>',
+        unsafe_allow_html=True,
     )
 
-    with tab_overview:
-        _render_section_header("Weighted Indicator Breakdown", "MODULE 09")
-        for ind in morph["indicators"]:
-            with st.expander(
-                f"{ind['name']} — {ind['weighted_contribution']:.2f} / {ind['weight']*100:.0f} pts "
-                f"(Normalized: {ind['normalized_score']:.3f})",
-                expanded=ind["normalized_score"] >= 0.35,
-            ):
-                st.write(ind["explanation"])
-                st.json(ind["measurements"])
+    tab_ind, tab_rgb_tex, tab_smo_edg, tab_metrics = st.tabs(
+        ["Indicators & 8 Regions", "RGB & LBP Texture", "Smoothness & Edges", "Full Telemetry"]
+    )
 
-        _render_section_header("Flagged & Watched Regional Observations", "EXPLAINABILITY")
-        if morph["region_findings"]:
-            for rf in morph["region_findings"]:
-                css_cls = "flagged" if rf["status"] == "flagged" else "watch"
+    with tab_ind:
+        fig_reg = plot_regional_analysis(reg_res, theme="light")
+        st.pyplot(fig_reg, width="stretch")
+        plt.close(fig_reg)
+
+        col_findings, col_ind = st.columns([1.0, 1.15])
+        with col_findings:
+            st.markdown("**Regional Explanations**")
+            if morph["region_findings"]:
+                for rf in morph["region_findings"]:
+                    css_cls = "flagged" if rf["status"] == "flagged" else "watch"
+                    st.markdown(
+                        f'<div class="finding-row {css_cls}"><strong>{rf["label"]}</strong> ({rf["status"].upper()})<br/>'
+                        f'<span style="font-size:0.85rem;color:#4B5563;">{rf["reason"]}</span></div>',
+                        unsafe_allow_html=True,
+                    )
+            else:
                 st.markdown(
-                    f"""
-                    <div class="finding-card {css_cls}">
-                      <strong>{rf['label']}</strong> · Status: <code>{rf['status'].upper()}</code> · Deviation Index: <code>{rf['deviation_score']:.3f}</code><br/>
-                      <span style="color:#CBD5E1;font-size:0.88rem;">{rf['reason']}</span>
-                    </div>
-                    """,
+                    '<div class="finding-row clear"><strong>All 8 Regions Within Baseline</strong><br/>'
+                    '<span style="font-size:0.85rem;color:#4B5563;">No regional over-smoothing or LBP entropy collapse detected.</span></div>',
                     unsafe_allow_html=True,
                 )
-        else:
-            st.markdown(
-                """
-                <div class="finding-card clear">
-                  <strong>All 8 Anatomical Regions Within Baseline</strong><br/>
-                  <span style="color:#CBD5E1;font-size:0.88rem;">
-                    No individual facial zone crossed the relative over-smoothing or LBP entropy collapse thresholds.
-                  </span>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
 
-    with tab_rgb:
-        _render_section_header("RGB Channel Distributions & Cross-Region Histograms", "MODULE 04")
-        fig_rgb = plot_rgb_analysis(rgb_res, theme="dark")
+        with col_ind:
+            st.markdown("**Weighted Indicator Details**")
+            for ind in morph["indicators"]:
+                with st.expander(
+                    f"{ind['name']} — {ind['weighted_contribution']:.2f}/{ind['weight']*100:.0f} pts",
+                    expanded=False,
+                ):
+                    st.write(ind["explanation"])
+                    st.json(ind["measurements"])
+
+        reg_rows = [
+            {
+                "Region": r["label"],
+                "Status": r["status"].upper(),
+                "RGB Std": r["mean_rgb_std"],
+                "LBP Entropy": r["lbp_entropy_59"],
+                "Local Var": r["local_variance_mean"],
+                "Laplacian Var": r["laplacian_variance"],
+                "Sobel Mean": r["sobel_mean"],
+                "Deviation": r["deviation_score"],
+            }
+            for r in reg_res["regions"].values()
+        ]
+        st.dataframe(pd.DataFrame(reg_rows), width="stretch", hide_index=True)
+
+    with tab_rgb_tex:
+        fig_rgb = plot_rgb_analysis(rgb_res, theme="light")
         st.pyplot(fig_rgb, width="stretch")
         plt.close(fig_rgb)
 
-        c_rows = []
-        for cname, stats in rgb_res["channel_stats"].items():
-            c_rows.append({"Channel": cname, **stats})
+        c_rows = [{"Channel": k, **v} for k, v in rgb_res["channel_stats"].items()]
         st.dataframe(pd.DataFrame(c_rows), width="stretch", hide_index=True)
 
-        rc1, rc2, rc3 = st.columns(3)
-        rc1.metric("R-G Correlation", f"{rgb_res['correlations']['R-G']:.4f}")
-        rc2.metric("G-B Correlation", f"{rgb_res['correlations']['G-B']:.4f}")
-        rc3.metric("Core vs Boundary Chi-Square", f"{rgb_res['summary']['core_boundary_chi2']:.4f}")
-
-    with tab_lbp:
-        _render_section_header("Local Binary Patterns (P=8, R=1) Micro-Texture", "MODULE 05")
-        fig_tex = plot_texture_analysis(result["face_gray"], tex_res, theme="dark")
+        fig_tex = plot_texture_analysis(result["face_gray"], tex_res, theme="light")
         st.pyplot(fig_tex, width="stretch")
         plt.close(fig_tex)
 
-        ts = tex_res["stats"]
-        tc1, tc2, tc3, tc4 = st.columns(4)
-        tc1.metric("59-Bin Uniform Entropy", f"{ts['entropy_59']:.3f} bits")
-        tc2.metric("Uniform Pattern Ratio", f"{ts['uniform_ratio']*100:.2f}%")
-        tc3.metric("Monotonic Extrema (0/255)", f"{ts['flat_extrema_ratio']*100:.2f}%")
-        tc4.metric("Core vs Border Chi2", f"{tex_res['region_chi2']['core_vs_border_59']:.4f}")
-
-    with tab_smooth:
-        _render_section_header("Laplacian Variance, Local Variance & Blur-Loss Decay", "MODULE 06")
-        fig_smo = plot_smoothness_analysis(result["face_gray"], smo_res, theme="dark")
+    with tab_smo_edg:
+        fig_smo = plot_smoothness_analysis(result["face_gray"], smo_res, theme="light")
         st.pyplot(fig_smo, width="stretch")
         plt.close(fig_smo)
 
         sm = smo_res["metrics"]
-        sc_a, sc_b, sc_c, sc_d = st.columns(4)
-        sc_a.metric("Core Norm Laplacian Var", f"{sm['core_lap_var_normalized']:.4f}")
-        sc_b.metric("Gaussian Blur Decay", f"{sm['blur_attenuation_ratio']*100:.1f}%")
-        sc_c.metric("Flat Pixel Ratio", f"{sm['flat_pixel_ratio']*100:.1f}%")
-        sc_d.metric("Sobel Gradient Mean", f"{sm['gradient_mean']:.2f}")
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Norm Laplacian Var", f"{sm['core_lap_var_normalized']:.4f}")
+        m2.metric("Gaussian Blur Decay", f"{sm['blur_attenuation_ratio']*100:.1f}%")
+        m3.metric("Flat Pixel Ratio", f"{sm['flat_pixel_ratio']*100:.1f}%")
+        m4.metric("Gradient Mean", f"{sm['gradient_mean']:.2f}")
 
-    with tab_edge:
-        _render_section_header("Sobel, Canny & Laplacian Boundary Continuity", "MODULE 08")
-        fig_edg = plot_edge_analysis(edg_res, theme="dark")
+        fig_edg = plot_edge_analysis(edg_res, theme="light")
         st.pyplot(fig_edg, width="stretch")
         plt.close(fig_edg)
 
         em = edg_res["metrics"]
-        ec1, ec2, ec3, ec4 = st.columns(4)
-        ec1.metric("Sobel Mean Magnitude", f"{em['sobel_mean_magnitude']:.2f}")
-        ec2.metric("Canny Density (50/150)", f"{em['canny_fixed_density']*100:.2f}%")
-        ec3.metric("Core Zero-Crossing Density", f"{em['interior_zero_crossing_density']:.4f}")
-        ec4.metric("Boundary / Interior Ratio", f"{em['boundary_transition_ratio']:.2f}x")
+        e1, e2, e3, e4 = st.columns(4)
+        e1.metric("Sobel Mean", f"{em['sobel_mean_magnitude']:.2f}")
+        e2.metric("Canny Density", f"{em['canny_fixed_density']*100:.2f}%")
+        e3.metric("Core Zero-Crossings", f"{em['interior_zero_crossing_density']:.4f}")
+        e4.metric("Boundary / Core Ratio", f"{em['boundary_transition_ratio']:.2f}x")
 
-    with tab_region:
-        _render_section_header("8-Region Anatomical Comparison & Color-Coded Overlay", "MODULE 07")
-        fig_reg = plot_regional_analysis(reg_res, theme="dark")
-        st.pyplot(fig_reg, width="stretch")
-        plt.close(fig_reg)
-
-        reg_rows = []
-        for rinfo in reg_res["regions"].values():
-            reg_rows.append(
-                {
-                    "Region": rinfo["label"],
-                    "Status": rinfo["status"].upper(),
-                    "Mean RGB Std": rinfo["mean_rgb_std"],
-                    "LBP Entropy (59)": rinfo["lbp_entropy_59"],
-                    "Uniform Ratio": rinfo["lbp_uniform_ratio"],
-                    "Local Var Mean": rinfo["local_variance_mean"],
-                    "Laplacian Var": rinfo["laplacian_variance"],
-                    "Sobel Mean": rinfo["sobel_mean"],
-                    "Canny Density": rinfo["canny_density"],
-                    "Deviation Index": rinfo["deviation_score"],
-                }
-            )
-        st.dataframe(pd.DataFrame(reg_rows), width="stretch", hide_index=True)
-
-    with tab_ledger:
-        _render_section_header("Complete Classical DIP Telemetry", "RAW MEASUREMENTS")
+    with tab_metrics:
         st.json(
             {
                 "metadata": result["metadata"],
@@ -753,46 +514,36 @@ def _render_results_dashboard() -> None:
         )
 
 
-def _render_reports() -> None:
-    _render_hero(
-        "MODULE 10 · FORENSIC PDF DOSSIERS & ANALYSIS ARCHIVE",
-        "Reports & Archive",
-        "Generate structured 5-page A4 PDF forensic reports containing original/processed visuals, "
-        "Haar localization, RGB histograms, LBP maps, smoothness & edge maps, 8-region metrics, and heuristic explanations.",
-    )
-
+def _render_reports_view() -> None:
     result = st.session_state.get("last_result")
-    _render_section_header("Generate Current Analysis PDF Report", "EXPORT")
 
     if result is not None:
         meta = result["metadata"]
         morph = result["morphing"]
         st.markdown(
             f"""
-            <div class="module-card">
-              <div class="module-card-title">Ready for Export: {meta['filename']}</div>
-              <div class="module-card-desc">
-                Suspicion Score: <strong>{morph['suspicion_score']:.2f}/100</strong> ({morph['risk_tier']}) ·
-                Dimensions: {meta['width']}x{meta['height']} px · SHA-256: <code>{meta['sha256'][:16]}...</code>
+            <div class="surface-card">
+              <div class="metric-item-label">Current Analysis Ready for Export</div>
+              <div style="font-size:1.08rem;font-weight:600;margin:0.2rem 0;">{meta['filename']} ({meta['width']}x{meta['height']} {meta['format']})</div>
+              <div style="font-size:0.86rem;color:#4B5563;">
+                Score: <strong>{morph['suspicion_score']:.2f}/100</strong> ({morph['risk_tier']}) · SHA-256: <code>{meta['sha256'][:16]}...</code>
               </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
-
-        gc1, gc2 = st.columns([1, 1])
-        if gc1.button("Generate & Save 5-Page PDF Report", type="primary", width="stretch"):
-            with st.spinner("Rendering high-resolution forensic PDF report..."):
+        c1, c2, _ = st.columns([1.0, 1.0, 1.5])
+        if c1.button("Generate 5-Page PDF Report", type="primary", width="stretch"):
+            with st.spinner("Generating forensic PDF..."):
                 pdf_path = generate_pdf_report(result)
-                pdf_bytes = pdf_path.read_bytes()
                 st.session_state["last_pdf_path"] = str(pdf_path)
-                st.session_state["last_pdf_bytes"] = pdf_bytes
+                st.session_state["last_pdf_bytes"] = pdf_path.read_bytes()
                 _record_history_once(result, pdf_path=str(pdf_path))
-            st.success(f"Report generated and archived at `{pdf_path.name}`.")
+            st.success(f"Saved {pdf_path.name}")
 
         if st.session_state.get("last_pdf_bytes"):
             pdf_name = Path(st.session_state["last_pdf_path"]).name
-            gc2.download_button(
+            c2.download_button(
                 label=f"Download {pdf_name}",
                 data=st.session_state["last_pdf_bytes"],
                 file_name=pdf_name,
@@ -800,17 +551,16 @@ def _render_reports() -> None:
                 width="stretch",
             )
     else:
-        st.info("Analyze an image in Analysis Workspace first to generate a new PDF report.")
+        st.info("Analyze an image first to export a new 5-page PDF report.")
 
-    _render_section_header("Archived PDF Reports & History", "REPORTS DIRECTORY")
+    st.markdown("### Saved PDF Reports")
     pdf_files = sorted(REPORTS_DIR.glob("*.pdf"), key=lambda p: p.stat().st_mtime, reverse=True)
     if pdf_files:
         for p in pdf_files:
-            rc1, rc2, rc3 = st.columns([2.2, 1.0, 1.0])
-            size_kb = round(p.stat().st_size / 1024.0, 1)
-            rc1.markdown(f"**{p.name}**")
-            rc2.caption(f"{size_kb} KB")
-            rc3.download_button(
+            r1, r2, r3 = st.columns([2.4, 0.8, 1.0])
+            r1.markdown(f"**{p.name}**")
+            r2.caption(f"{round(p.stat().st_size / 1024.0, 1)} KB")
+            r3.download_button(
                 "Download PDF",
                 data=p.read_bytes(),
                 file_name=p.name,
@@ -819,33 +569,35 @@ def _render_reports() -> None:
                 width="stretch",
             )
     else:
-        st.caption("No PDF reports archived in `reports/` yet.")
+        st.caption("No PDF files archived yet.")
 
     history = load_analysis_history()
     if history:
-        _render_section_header("Recorded Analysis Summaries", "HISTORY LOG")
-        st.dataframe(pd.DataFrame(history), width="stretch", hide_index=True)
+        st.markdown("### Analysis History")
+        df_h = pd.DataFrame(history)[
+            ["timestamp", "filename", "dimensions", "face_source", "suspicion_score", "risk_tier"]
+        ]
+        df_h.columns = ["Timestamp", "Filename", "Dimensions", "Localization", "Score", "Tier"]
+        st.dataframe(df_h, width="stretch", hide_index=True)
 
 
 def main() -> None:
     st.set_page_config(
-        page_title="PixelMorph Inspector — Classical DIP Face Forensics",
+        page_title="PixelMorph — Classical DIP Face Forensics",
         page_icon="🔬",
         layout="wide",
-        initial_sidebar_state="expanded",
+        initial_sidebar_state="collapsed",
     )
     _init_session_state()
     _inject_theme_css()
-    nav = _render_sidebar()
+    active_view = _render_top_bar()
 
-    if nav == "Dashboard":
-        _render_dashboard()
-    elif nav == "Analysis Workspace":
-        _render_analysis_workspace()
-    elif nav == "Results Dashboard":
-        _render_results_dashboard()
+    if active_view == "Analyze":
+        _render_analyze_view()
+    elif active_view == "Forensic Breakdown":
+        _render_breakdown_view()
     else:
-        _render_reports()
+        _render_reports_view()
 
 
 if __name__ == "__main__":
