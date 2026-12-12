@@ -15,7 +15,7 @@ from modules.face_detection import (
     detect_faces_haar,
     draw_face_detections,
 )
-from modules.morphing_analysis import analyze_morphing_suspicion
+from modules.scoring import analyze_morphing_suspicion
 from modules.preprocessing import PreprocessingConfig, run_preprocessing
 from modules.region_analysis import analyze_regions
 from modules.rgb_analysis import analyze_rgb

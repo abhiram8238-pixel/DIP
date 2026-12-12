@@ -152,6 +152,8 @@ def plot_rgb_analysis(rgb_res: dict[str, Any], theme: str = "dark") -> plt.Figur
     return fig
 
 
+
+
 def plot_texture_analysis(
     face_gray: np.ndarray,
     texture_res: dict[str, Any],
@@ -205,6 +207,8 @@ def plot_texture_analysis(
     return fig
 
 
+
+
 def plot_smoothness_analysis(
     face_gray: np.ndarray,
     smoothness_res: dict[str, Any],
@@ -238,6 +242,8 @@ def plot_smoothness_analysis(
     return fig
 
 
+
+
 def plot_edge_analysis(edge_res: dict[str, Any], theme: str = "dark") -> plt.Figure:
     """Plot Sobel gradient, Canny seam overlay, and Laplacian zero-crossings."""
     pal = _palette(theme)
@@ -269,6 +275,8 @@ def plot_edge_analysis(edge_res: dict[str, Any], theme: str = "dark") -> plt.Fig
 
     fig.tight_layout()
     return fig
+
+
 
 
 def plot_regional_analysis(region_res: dict[str, Any], theme: str = "dark") -> plt.Figure:
@@ -316,6 +324,8 @@ def plot_regional_analysis(region_res: dict[str, Any], theme: str = "dark") -> p
 
     fig.tight_layout()
     return fig
+
+
 
 
 def plot_morphing_indicators(morph_res: dict[str, Any], theme: str = "dark") -> plt.Figure:
@@ -372,3 +382,42 @@ def plot_morphing_indicators(morph_res: dict[str, Any], theme: str = "dark") -> 
 
     fig.tight_layout()
     return fig
+
+
+def plot_regional_rgb_spread(region_res: dict[str, Any], theme: str = "dark") -> plt.Figure:
+    """Plot per-region R/G/B mean intensities and channel standard deviations."""
+    pal = _palette(theme)
+    fig, (ax_mean, ax_std) = plt.subplots(1, 2, figsize=(11.5, 3.8), dpi=140)
+    fig.patch.set_facecolor(pal["fig_bg"])
+
+    regs = region_res["regions"]
+    keys = list(regs.keys())
+    labels = [k.replace("_", " ").title() for k in keys]
+    x = np.arange(len(keys))
+    w = 0.25
+    colors = {"Red": "#EF4444", "Green": "#10B981", "Blue": "#3B82F6"}
+
+    _style_axis(ax_mean, pal)
+    _style_axis(ax_std, pal)
+    for offset, cname in ((-w, "Red"), (0.0, "Green"), (w, "Blue")):
+        means = [regs[k]["rgb_means"][cname] for k in keys]
+        stds = [regs[k]["rgb_stds"][cname] for k in keys]
+        ax_mean.bar(x + offset, means, width=w, color=colors[cname], alpha=0.88, label=cname)
+        ax_std.bar(x + offset, stds, width=w, color=colors[cname], alpha=0.88, label=cname)
+
+    for ax, ylabel, title in (
+        (ax_mean, "Mean Intensity (0-255)", "Per-Region RGB Mean Intensity"),
+        (ax_std, "Channel Std Dev (sigma)", "Per-Region RGB Dispersion (Std Dev)"),
+    ):
+        ax.set_xticks(x)
+        ax.set_xticklabels(labels, rotation=28, ha="right", color=pal["text"], fontsize=8)
+        ax.set_ylabel(ylabel, color=pal["text"], fontsize=8.5)
+        ax.set_title(title, color=pal["text"], fontsize=9.5, fontweight="bold")
+        leg = ax.legend(loc="upper right", fontsize=7.5, facecolor=pal["fig_bg"], edgecolor=pal["grid"])
+        for txt in leg.get_texts():
+            txt.set_color(pal["text"])
+
+    fig.tight_layout()
+    return fig
+
+

@@ -118,6 +118,27 @@ def analyze_edges(face_gray: np.ndarray) -> dict[str, Any]:
         np.where(boundary_ring_mask, canny_adaptive, 0)
     )
 
+    # Explicit broken / unnatural edge continuity flags (Step 8)
+    continuity_flags: list[str] = []
+    if continuity_full["short_fragment_ratio"] > 0.30 or continuity_full["mean_component_length"] < 14.0:
+        continuity_flags.append(
+            f"Broken/fragmented edge contours (short fragment ratio {continuity_full['short_fragment_ratio']:.2f}, "
+            f"mean edge length {continuity_full['mean_component_length']:.1f} px)."
+        )
+    if interior_zc_density < 0.12:
+        continuity_flags.append(
+            f"Faded interior second-order edges (core zero-crossing density {interior_zc_density:.3f} < 0.120)."
+        )
+    if boundary_transition_ratio > 2.20:
+        continuity_flags.append(
+            f"Strong boundary-to-interior transition jump ({boundary_transition_ratio:.2f}x Sobel energy around perimeter)."
+        )
+    if not continuity_flags:
+        continuity_flags.append(
+            f"Edge contours appear continuous (mean component {continuity_full['mean_component_length']:.1f} px, "
+            f"boundary ratio {boundary_transition_ratio:.2f}x)."
+        )
+
     # Colorized RGB visual panels for UI & PDF reporting
     sobel_color = np.ascontiguousarray(
         cv2.cvtColor(cv2.applyColorMap(sobel_vis_u8, cv2.COLORMAP_CIVIDIS), cv2.COLOR_BGR2RGB),
@@ -143,6 +164,7 @@ def analyze_edges(face_gray: np.ndarray) -> dict[str, Any]:
         "laplacian_abs": laplacian_abs,
         "laplacian_vis": lap_color,
         "zero_crossings": zero_crossings,
+        "continuity_flags": continuity_flags,
         "metrics": {
             "sobel_mean_magnitude": round(float(np.mean(sobel_mag)), 4),
             "sobel_std_magnitude": round(float(np.std(sobel_mag)), 4),

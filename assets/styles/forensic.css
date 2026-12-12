@@ -1,21 +1,22 @@
-/* Clean Light Studio Forensic Design System — Crisp Slate, White Surfaces & Deep Teal */
+/* Dark Navy / Charcoal + Electric Blue & Cyan Forensic Workstation Theme */
 
 :root {
-  --bg-page: #f5f7fa;
-  --bg-surface: #ffffff;
-  --bg-muted: #f8fafc;
-  --border: #e5e7eb;
-  --border-strong: #d1d5db;
-  --text-main: #111827;
-  --text-secondary: #4b5563;
-  --text-muted: #6b7280;
-  --accent: #0f766e;
-  --accent-hover: #0d9488;
-  --accent-soft: #f0fdfa;
+  --bg-page: #090e1a;
+  --bg-surface: #111827;
+  --bg-elevated: #162033;
+  --border: rgba(56, 189, 248, 0.18);
+  --border-accent: rgba(0, 212, 255, 0.48);
+  --text-main: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent-cyan: #00d4ff;
+  --accent-blue: #2563eb;
 }
 
 .stApp {
-  background-color: var(--bg-page);
+  background: radial-gradient(circle at 12% 0%, rgba(0, 212, 255, 0.08) 0%, transparent 40%),
+              radial-gradient(circle at 88% 8%, rgba(37, 99, 235, 0.10) 0%, transparent 38%),
+              var(--bg-page);
   color: var(--text-main);
 }
 
@@ -23,7 +24,7 @@
 footer { visibility: hidden; }
 div[data-testid="stToolbarActions"] { display: none; }
 header[data-testid="stHeader"] {
-  background: rgba(245, 247, 250, 0.9);
+  background: rgba(9, 14, 26, 0.88);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
 }
@@ -34,7 +35,7 @@ div[data-testid="stMainBlockContainer"],
   padding-bottom: 2.8rem !important;
   padding-left: 2rem !important;
   padding-right: 2rem !important;
-  max-width: 1280px !important;
+  max-width: 1320px !important;
 }
 
 /* Compact Top Bar */
@@ -42,22 +43,22 @@ div[data-testid="stMainBlockContainer"],
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.75rem 0 1rem 0;
-  margin-bottom: 0.5rem;
+  padding: 0.7rem 0 0.95rem 0;
+  margin-bottom: 0.6rem;
   border-bottom: 1px solid var(--border);
 }
 
 .brand-title {
-  font-size: 1.35rem;
+  font-size: 1.4rem;
   font-weight: 700;
-  color: var(--text-main);
+  color: #f8fafc;
   letter-spacing: -0.02em;
   margin: 0;
 }
 
 .brand-subtitle {
   font-size: 0.85rem;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   margin: 0.15rem 0 0 0;
 }
 
@@ -65,22 +66,22 @@ div[data-testid="stMainBlockContainer"],
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.74rem;
   font-weight: 600;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border: 1px solid #ccfbf1;
+  color: var(--accent-cyan);
+  background: rgba(0, 212, 255, 0.10);
+  border: 1px solid rgba(0, 212, 255, 0.34);
   border-radius: 999px;
   padding: 0.28rem 0.75rem;
   white-space: nowrap;
 }
 
-/* Clean Surface Cards */
+/* Dashboard Cards */
 .surface-card {
-  background: var(--bg-surface);
+  background: linear-gradient(160deg, var(--bg-elevated) 0%, var(--bg-surface) 100%);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 1.15rem 1.3rem;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-  margin-bottom: 0.9rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  margin-bottom: 0.85rem;
 }
 
 .metric-strip {
@@ -92,23 +93,23 @@ div[data-testid="stMainBlockContainer"],
 }
 
 .metric-item-label {
-  font-size: 0.74rem;
+  font-size: 0.73rem;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
+  letter-spacing: 0.07em;
+  color: var(--text-secondary);
 }
 
 .metric-item-val {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 1.18rem;
+  font-size: 1.12rem;
   font-weight: 700;
-  color: var(--text-main);
+  color: var(--accent-cyan);
 }
 
-/* Status Badges */
+/* Risk Status Badges */
 .badge-pill {
   display: inline-block;
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   font-weight: 600;
   padding: 0.24rem 0.7rem;
   border-radius: 999px;
@@ -116,37 +117,37 @@ div[data-testid="stMainBlockContainer"],
 }
 
 .badge-low {
-  color: #065f46;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.42);
 }
 
 .badge-moderate {
-  color: #92400e;
-  background: #fffbeb;
-  border: 1px solid #fde68a;
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.42);
 }
 
 .badge-elevated {
-  color: #991b1b;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(239, 68, 68, 0.45);
 }
 
-/* Notice & Finding Rows */
+/* Disclaimer & Finding Rows */
 .disclaimer-note {
-  background: #fffbeb;
-  border: 1px solid #fde68a;
+  background: rgba(245, 158, 11, 0.09);
+  border: 1px solid rgba(245, 158, 11, 0.34);
   border-radius: 10px;
   padding: 0.75rem 1rem;
   font-size: 0.84rem;
-  color: #78350f;
+  color: #fde68a;
   line-height: 1.45;
   margin: 0.75rem 0 1rem 0;
 }
 
 .finding-row {
-  background: var(--bg-surface);
+  background: rgba(17, 24, 39, 0.88);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 0.75rem 1rem;
@@ -154,57 +155,58 @@ div[data-testid="stMainBlockContainer"],
 }
 
 .finding-row.flagged {
-  border-left: 3px solid #dc2626;
+  border-left: 3px solid #ef4444;
 }
 
 .finding-row.watch {
-  border-left: 3px solid #d97706;
+  border-left: 3px solid #f59e0b;
 }
 
 .finding-row.clear {
-  border-left: 3px solid #059669;
+  border-left: 3px solid #10b981;
 }
 
-/* Clean Buttons & Uploader */
+/* Controls & Tabs */
 .stButton > button[kind="primary"] {
-  background-color: var(--accent);
-  color: #ffffff;
-  border: 1px solid var(--accent);
+  background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
+  color: #f8fafc;
+  border: 1px solid rgba(0, 212, 255, 0.42);
   border-radius: 8px;
   font-weight: 600;
 }
 
 .stButton > button[kind="primary"]:hover {
-  background-color: var(--accent-hover);
-  border-color: var(--accent-hover);
+  background: linear-gradient(135deg, #0ea5e9 0%, #3b82f6 100%);
+  border-color: var(--accent-cyan);
+  box-shadow: 0 4px 14px rgba(0, 212, 255, 0.24);
 }
 
 .stButton > button[kind="secondary"],
 .stDownloadButton > button {
-  background-color: #ffffff;
+  background: rgba(22, 32, 51, 0.9);
   color: var(--text-main);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-weight: 500;
 }
 
 .stButton > button[kind="secondary"]:hover,
 .stDownloadButton > button:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  background-color: var(--accent-soft);
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+  background: rgba(0, 212, 255, 0.08);
 }
 
 div[data-testid="stFileUploader"] {
-  background: var(--bg-surface);
-  border: 1px dashed var(--border-strong);
+  background: rgba(17, 24, 39, 0.78);
+  border: 1px dashed rgba(0, 212, 255, 0.38);
   border-radius: 10px;
   padding: 0.35rem 0.6rem;
 }
 
 .stTabs [data-baseweb="tab-list"] {
-  gap: 0.25rem;
-  background: #eef2f6;
+  gap: 0.3rem;
+  background: rgba(17, 24, 39, 0.9);
   padding: 0.28rem;
   border-radius: 10px;
   border: 1px solid var(--border);
@@ -218,7 +220,7 @@ div[data-testid="stFileUploader"] {
 }
 
 .stTabs [aria-selected="true"] {
-  background: #ffffff !important;
-  color: var(--text-main) !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  background: linear-gradient(135deg, rgba(0, 212, 255, 0.16), rgba(37, 99, 235, 0.24)) !important;
+  color: #f8fafc !important;
+  border: 1px solid rgba(0, 212, 255, 0.35) !important;
 }

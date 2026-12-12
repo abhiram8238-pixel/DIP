@@ -283,14 +283,16 @@ def generate_pdf_report(
         ax_edg.axis("off")
 
         em = edg_res["metrics"]
+        c_flags = " | ".join(edg_res.get("continuity_flags", []))
         edg_line = (
             f"Sobel Mean: {em['sobel_mean_magnitude']:.2f}  |  "
             f"Canny Density: {em['canny_fixed_density']*100:.2f}%  |  "
             f"Core Zero-Crossing Density: {em['interior_zero_crossing_density']:.4f}\n"
             f"Boundary/Interior Gradient Ratio: {em['boundary_transition_ratio']:.2f}x  |  "
-            f"Mean Edge Component Length: {em['edge_continuity_mean_len']:.1f} px"
+            f"Mean Edge Component Length: {em['edge_continuity_mean_len']:.1f} px\n"
+            f"Edge Continuity: {c_flags[:105]}"
         )
-        p4.text(0.06, 0.115, edg_line, fontsize=7.6, family="monospace", color="#0F172A")
+        p4.text(0.06, 0.102, edg_line, fontsize=7.4, family="monospace", color="#0F172A")
         pdf.savefig(p4)
         plt.close(p4)
 
