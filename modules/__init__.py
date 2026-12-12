@@ -1,1 +1,1 @@
-"""Classical Digital Image Processing modules for face morphing analysis."""
+"""Five-module classical RGB Digital Image Processing pipeline for face morphing screening."""
