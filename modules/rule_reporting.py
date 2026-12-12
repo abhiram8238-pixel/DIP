@@ -18,7 +18,7 @@ from modules.histogram_analysis import CHANNELS, analyze_rgb_histograms
 from modules.input_validation import validate_and_load_path
 from modules.lbp_texture import analyze_rgb_lbp_texture
 
-DEFAULT_SCREENING_THRESHOLD = 42.0
+DEFAULT_SCREENING_THRESHOLD = 52.0
 
 NON_VERDICT_NOTICE = (
     "SCREENING NOTICE: Outputs indicate pixel-level colour, histogram, LBP texture, and "
