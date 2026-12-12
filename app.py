@@ -300,7 +300,7 @@ def _render_upload_and_before_after() -> None:
         )
 
         act1, act2 = st.columns(2)
-        if act1.button("Open Results Dashboard →", type="primary", width="stretch"):
+        if act1.button("Results Dashboard →", type="primary", width="stretch"):
             st.session_state["nav_view"] = "Results Dashboard"
             st.rerun()
         if act2.button("Generate PDF Report", width="stretch"):
@@ -537,11 +537,14 @@ def main() -> None:
     active_view, stat_slot = _render_top_bar()
 
     if active_view == "Upload & Before/After":
-        _render_upload_and_before_after()
+        with st.container(key="view_upload_before_after"):
+            _render_upload_and_before_after()
     elif active_view == "Results Dashboard":
-        _render_results_dashboard()
+        with st.container(key="view_results_dashboard"):
+            _render_results_dashboard()
     else:
-        _render_reports_view()
+        with st.container(key="view_reports_archive"):
+            _render_reports_view()
 
     _update_top_stats(stat_slot)
 

@@ -399,11 +399,17 @@ def plot_regional_rgb_spread(region_res: dict[str, Any], theme: str = "dark") ->
 
     _style_axis(ax_mean, pal)
     _style_axis(ax_std, pal)
+    max_mean, max_std = 1.0, 1.0
     for offset, cname in ((-w, "Red"), (0.0, "Green"), (w, "Blue")):
         means = [regs[k]["rgb_means"][cname] for k in keys]
         stds = [regs[k]["rgb_stds"][cname] for k in keys]
+        max_mean = max(max_mean, max(means))
+        max_std = max(max_std, max(stds))
         ax_mean.bar(x + offset, means, width=w, color=colors[cname], alpha=0.88, label=cname)
         ax_std.bar(x + offset, stds, width=w, color=colors[cname], alpha=0.88, label=cname)
+
+    ax_mean.set_ylim(0, max_mean * 1.24)
+    ax_std.set_ylim(0, max_std * 1.24)
 
     for ax, ylabel, title in (
         (ax_mean, "Mean Intensity (0-255)", "Per-Region RGB Mean Intensity"),
