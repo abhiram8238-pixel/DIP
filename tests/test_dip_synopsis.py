@@ -179,7 +179,22 @@ class TestRGBMorphingSynopsis(unittest.TestCase):
         res_m = run_complete_pipeline(self.mor_rgb, self.mor_meta)
 
         self.assertGreater(res_m["rules"]["overall_score"], res_g["rules"]["overall_score"])
+        self.assertFalse(res_g["rules"]["flagged"])
+        self.assertTrue(res_m["rules"]["flagged"])
         self.assertIn("NOT a final verdict", res_g["rules"]["notice"])
+
+        # Pure 50/50 warp + alpha blend on realistic camera-grain portraits (no extra blur) must also flag
+        from samples.generate_dataset import _make_portrait
+        p1 = _make_portrait(101, 118, 48, (202, 162, 138), (32, 44, 62), 2.2, smooth=False)
+        p2 = _make_portrait(102, 112, 45, (186, 142, 118), (42, 50, 68), 2.2, smooth=False)
+        mat = cv2.getRotationMatrix2D((256.0, 256.0), 2.5, 0.98)
+        w2 = cv2.warpAffine(p2, mat, (512, 512), borderMode=cv2.BORDER_REFLECT_101)
+        pure_blend = cv2.addWeighted(p1, 0.5, w2, 0.5, 0)
+        res_p1 = run_complete_pipeline(p1, dict(self.gen_meta, filename="p1.png"))
+        res_blend = run_complete_pipeline(pure_blend, dict(self.gen_meta, filename="pure_blend.png"))
+        self.assertFalse(res_p1["rules"]["flagged"])
+        self.assertTrue(res_blend["rules"]["flagged"])
+        self.assertGreater(res_blend["rules"]["overall_score"], res_p1["rules"]["overall_score"])
 
         ranks = [b["rank"] for b in res_m["rules"]["block_rankings"]]
         self.assertEqual(ranks, list(range(1, 17)))

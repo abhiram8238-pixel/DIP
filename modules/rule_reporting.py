@@ -18,7 +18,7 @@ from modules.histogram_analysis import CHANNELS, analyze_rgb_histograms
 from modules.input_validation import validate_and_load_path
 from modules.lbp_texture import analyze_rgb_lbp_texture
 
-DEFAULT_SCREENING_THRESHOLD = 52.0
+DEFAULT_SCREENING_THRESHOLD = 46.0
 
 NON_VERDICT_NOTICE = (
     "SCREENING NOTICE: Outputs indicate pixel-level colour, histogram, LBP texture, and "
@@ -76,15 +76,22 @@ def _compute_rgb_smoothness_maps(face_rgb: np.ndarray) -> dict[str, Any]:
     lap_per_chan = np.zeros_like(rgb_f)
     local_var_per_chan = np.zeros_like(rgb_f)
     grad_per_chan = np.zeros_like(rgb_f)
+    med3_res_per_chan = np.zeros_like(rgb_f)
     blur_decay_vals: list[float] = []
 
     core_y = slice(int(0.18 * h), int(0.88 * h))
     core_x = slice(int(0.20 * w), int(0.80 * w))
+    core_rgb_std = max(float(np.mean([np.std(rgb_f[core_y, core_x, c]) for c in range(3)])), 1.0)
+    core_rgb_var = max(core_rgb_std ** 2, 1.0)
 
     for c in range(3):
+        ch_u8 = face_rgb[:, :, c]
         ch = rgb_f[:, :, c]
         lap = cv2.Laplacian(ch, cv2.CV_64F, ksize=3)
         lap_per_chan[:, :, c] = lap
+
+        med3 = cv2.medianBlur(ch_u8, 3).astype(np.float64)
+        med3_res_per_chan[:, :, c] = np.abs(ch - med3) / core_rgb_std
 
         mean_x = cv2.boxFilter(ch, ddepth=cv2.CV_64F, ksize=(9, 9), normalize=True)
         mean_x2 = cv2.boxFilter(ch ** 2, ddepth=cv2.CV_64F, ksize=(9, 9), normalize=True)
@@ -102,17 +109,20 @@ def _compute_rgb_smoothness_maps(face_rgb: np.ndarray) -> dict[str, Any]:
 
     mean_local_var_map = np.mean(local_var_per_chan, axis=2)
     mean_grad_map = np.mean(grad_per_chan, axis=2)
+    mean_med3_res_map = np.mean(med3_res_per_chan, axis=2)
 
-    core_rgb_var = max(float(np.mean([np.var(rgb_f[core_y, core_x, c]) for c in range(3)])), 1.0)
     core_lap_var = float(np.mean([np.var(lap_per_chan[core_y, core_x, c]) for c in range(3)]))
     core_lap_norm = core_lap_var / core_rgb_var
+    core_med3_res = float(np.mean(mean_med3_res_map[core_y, core_x]))
 
     return {
         "lap_per_chan": lap_per_chan,
         "mean_local_var_map": mean_local_var_map,
         "mean_grad_map": mean_grad_map,
+        "mean_med3_res_map": mean_med3_res_map,
         "core_rgb_var": core_rgb_var,
         "core_lap_var_norm": round(core_lap_norm, 5),
+        "core_med3_res": round(core_med3_res, 5),
         "core_blur_decay": round(float(np.mean(blur_decay_vals)), 5),
     }
 
@@ -140,27 +150,30 @@ def evaluate_rules_and_rank_blocks(
         h_blk = hist_res["blocks"][idx]
         t_blk = lbp_res["blocks"][idx]
 
-        # Per-channel RGB Laplacian variance averaged across R, G, B
+        # Per-channel RGB Laplacian variance & 3x3 micro-noise residual averaged across R, G, B
         blk_lap_var = float(np.mean([np.var(smo["lap_per_chan"][y1:y2, x1:x2, c]) for c in range(3)]))
         blk_lap_norm = blk_lap_var / core_rgb_var
+        blk_med3_res = float(np.mean(smo["mean_med3_res_map"][y1:y2, x1:x2]))
         blk_local_var = float(np.mean(smo["mean_local_var_map"][y1:y2, x1:x2]))
         blk_flat_ratio = float(np.mean(smo["mean_local_var_map"][y1:y2, x1:x2] < flat_thresh))
         blk_grad_mean = float(np.mean(smo["mean_grad_map"][y1:y2, x1:x2]))
 
-        # Documented mathematical rule terms in [0, 1]
-        s_smooth = 0.65 * _ramp_low(blk_lap_norm, safe_high=0.36, alert_low=0.05) + 0.35 * _ramp_low(
-            blk_grad_mean, safe_high=16.0, alert_low=4.5
+        # Documented mathematical rule terms in [0, 1] calibrated for both alpha-blend and smoothed morphs
+        s_smooth = (
+            0.45 * _ramp_low(blk_lap_norm, safe_high=0.38, alert_low=0.06)
+            + 0.35 * _ramp_low(blk_med3_res, safe_high=0.0175, alert_low=0.0055)
+            + 0.20 * _ramp_low(blk_grad_mean, safe_high=15.0, alert_low=4.5)
         )
-        s_flat = _ramp_high(blk_flat_ratio, safe_low=0.35, alert_high=0.85)
-        s_lbp = 0.55 * _ramp_low(t_blk["mean_entropy_59"], safe_high=4.75, alert_low=3.20) + 0.45 * _ramp_high(
-            t_blk["mean_flat_extrema_ratio"], safe_low=0.16, alert_high=0.45
+        s_flat = _ramp_high(blk_flat_ratio, safe_low=0.32, alert_high=0.82)
+        s_lbp = 0.50 * _ramp_low(t_blk["mean_entropy_59"], safe_high=4.90, alert_low=3.40) + 0.50 * _ramp_high(
+            t_blk["mean_flat_extrema_ratio"], safe_low=0.155, alert_high=0.38
         )
         s_hist = 0.55 * _ramp_low(
-            h_blk["mean_occupied_bin_fraction"], safe_high=0.45, alert_low=0.12
+            h_blk["mean_occupied_bin_fraction"], safe_high=0.45, alert_low=0.14
         ) + 0.45 * _ramp_low(h_blk["mean_entropy_bits"], safe_high=5.65, alert_low=3.60)
 
         block_score = round(
-            (0.30 * s_smooth + 0.25 * s_flat + 0.25 * s_lbp + 0.20 * s_hist) * 100.0,
+            (0.35 * s_smooth + 0.25 * s_flat + 0.25 * s_lbp + 0.15 * s_hist) * 100.0,
             2,
         )
         suspicion_grid[blk["row"], blk["col"]] = block_score
@@ -212,19 +225,40 @@ def evaluate_rules_and_rank_blocks(
     for rank_idx, item in enumerate(block_rankings, start=1):
         item["rank"] = rank_idx
 
-    # Image-level screening score: 55% top-6 suspicious blocks + 45% whole-face/core indicators
-    top_k = block_rankings[: min(6, len(block_rankings))]
-    top_block_mean = float(np.mean([b["suspicion_score"] for b in top_k]))
+    # Image-level screening score: exclude 4 outer background corners (0,0),(0,3),(3,0),(3,3)
+    # so clean studio backdrops do not distort facial skin scores; weight inner 4 core blocks higher.
+    weighted_sum = 0.0
+    weight_total = 0.0
+    inner_scores: list[float] = []
+    for b in block_rankings:
+        r, c = b["row"], b["col"]
+        if (r, c) in ((0, 0), (0, 3), (3, 0), (3, 3)):
+            continue
+        if r in (1, 2) and c in (1, 2):
+            w_blk = 1.6
+            inner_scores.append(b["suspicion_score"])
+        else:
+            w_blk = 0.75
+        weighted_sum += w_blk * b["suspicion_score"]
+        weight_total += w_blk
 
-    core_s_lap = _ramp_low(smo["core_lap_var_norm"], safe_high=0.35, alert_low=0.06)
-    core_s_decay = _ramp_low(smo["core_blur_decay"], safe_high=0.80, alert_low=0.45)
-    whole_s_lbp = _ramp_low(lbp_res["summary"]["whole_mean_entropy_59"], safe_high=4.85, alert_low=3.45)
-    whole_s_occ = _ramp_low(
-        hist_res["summary"]["block_mean_occupied_fraction"], safe_high=0.45, alert_low=0.16
-    )
+    facial_block_mean = weighted_sum / max(weight_total, 1.0)
+    inner_peak = float(np.mean(sorted(inner_scores, reverse=True)[:2])) if inner_scores else facial_block_mean
 
-    global_component = (0.35 * core_s_lap + 0.25 * core_s_decay + 0.25 * whole_s_lbp + 0.15 * whole_s_occ) * 100.0
-    overall_score = round(0.55 * top_block_mean + 0.45 * global_component, 2)
+    core_s_lap = _ramp_low(smo["core_lap_var_norm"], safe_high=0.34, alert_low=0.07)
+    core_s_med3 = _ramp_low(smo["core_med3_res"], safe_high=0.0175, alert_low=0.0055)
+    core_s_decay = _ramp_low(smo["core_blur_decay"], safe_high=0.78, alert_low=0.45)
+    whole_s_lbp = _ramp_low(lbp_res["summary"]["whole_mean_entropy_59"], safe_high=4.90, alert_low=3.60)
+    whole_s_ext = _ramp_high(lbp_res["summary"]["whole_mean_flat_extrema_ratio"], safe_low=0.16, alert_high=0.34)
+
+    global_component = (
+        0.30 * core_s_lap
+        + 0.30 * core_s_med3
+        + 0.15 * core_s_decay
+        + 0.15 * whole_s_lbp
+        + 0.10 * whole_s_ext
+    ) * 100.0
+    overall_score = round(0.45 * facial_block_mean + 0.25 * inner_peak + 0.30 * global_component, 2)
     flagged_image = overall_score >= float(threshold)
     flagged_blocks = [b for b in block_rankings if b["flagged"]]
 
@@ -242,8 +276,10 @@ def evaluate_rules_and_rank_blocks(
         "suspicion_grid": suspicion_grid,
         "core_metrics": {
             "core_lap_var_norm": smo["core_lap_var_norm"],
+            "core_med3_res": smo["core_med3_res"],
             "core_blur_decay": smo["core_blur_decay"],
-            "top6_block_mean_score": round(top_block_mean, 2),
+            "facial_block_mean_score": round(facial_block_mean, 2),
+            "top6_block_mean_score": round(facial_block_mean, 2),
             "global_component_score": round(global_component, 2),
         },
         "smoothness_maps": {
@@ -601,13 +637,14 @@ def generate_visual_pdf_report(
             "   Entropy(b,c) = -Sum_{p(k)>0} p(k) * log2(p(k))\n\n"
             "3. Manual 3x3 LBP (computed independently on R, G, B channels — NO grayscale):\n"
             "   LBP_c(x,y) = Sum_{p=0..7} s(I_c(x_p,y_p) - I_c(x,y)) * 2^p, s(u)=1 if u>=0 else 0\n\n"
-            "4. RGB Smoothness Indicators (per block):\n"
+            "4. RGB Smoothness Indicators (per block across R,G,B):\n"
             "   - Normalized RGB Laplacian Variance = mean_{R,G,B} Var(Laplacian(I_b,c)) / Var_core\n"
+            "   - 3x3 Median Micro-Residual = mean_{R,G,B} |I_b,c - Median3(I_b,c)| / Std_core\n"
             "   - Local Intensity Variance (9x9 box filter): Var_local = E[I^2] - E[I]^2\n"
             "   - RGB Gradient Magnitude: mean_{R,G,B} sqrt((dI_c/dx)^2 + (dI_c/dy)^2)\n\n"
-            "5. Block Suspicion Score (0-100):\n"
-            "   S_b = 100 * (0.30*SmoothnessDecay + 0.25*Flatness + 0.25*LBPTextureLoss + 0.20*HistCompression)\n"
-            "   Image Score = 0.55 * mean(Top-6 Blocks) + 0.45 * Whole-Face Core Indicator\n\n"
+            "5. Block & Facial-Interior Suspicion Score (0-100):\n"
+            "   S_b = 100 * (0.35*SmoothnessDecay + 0.25*Flatness + 0.25*LBPTextureLoss + 0.15*HistCompression)\n"
+            "   Image Score = 0.45 * FacialBlockMean + 0.25 * InnerPeak + 0.30 * CoreGlobalIndicator\n\n"
             "SENSITIVITY LIMITATIONS:\n"
             + "\n".join(f"- {k.upper()}: {v}" for k, v in SENSITIVITY_NOTES.items())
         )

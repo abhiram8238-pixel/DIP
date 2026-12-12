@@ -1,4 +1,4 @@
-"""Minimalist Streamlit UI Shell for Classical RGB Face Morphing Screening."""
+"""Presentable Light-Theme Streamlit UI Shell for Classical RGB Face Morphing Screening."""
 
 from __future__ import annotations
 
@@ -27,42 +27,119 @@ from modules.rule_reporting import (
 PROJECT_ROOT = Path(__file__).resolve().parent
 SAMPLES_DIR = PROJECT_ROOT / "samples"
 
-_LIGHT_PALETTE_CSS = """
+_PRESENTABLE_LIGHT_CSS = """
 <style>
 .stApp {
-  background-color: #F8FAFC;
+  background: linear-gradient(180deg, #F1F5F9 0%, #F8FAFC 45%, #FFFFFF 100%);
   color: #0F172A;
 }
 
-/* Sample button color distinction (scoped cleanly to sample_btns_row) */
-[class*="st-key-sample_btns_row"] div[data-testid="stHorizontalBlock"] > div:nth-child(1) .stButton > button {
+#MainMenu { visibility: hidden; }
+footer { visibility: hidden; }
+div[data-testid="stToolbarActions"] { display: none; }
+header[data-testid="stHeader"] {
+  background: rgba(248, 250, 252, 0.85);
+  backdrop-filter: blur(8px);
+}
+
+div[data-testid="stMainBlockContainer"],
+.block-container {
+  padding-top: 2.8rem !important;
+  padding-bottom: 2.8rem !important;
+  max-width: 1060px !important;
+}
+
+/* Header Card */
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-left: 5px solid #2563EB;
+  border-radius: 14px;
+  padding: 1.15rem 1.5rem;
+  margin-bottom: 1.1rem;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+}
+.app-title {
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: #0F172A;
+  letter-spacing: -0.02em;
+  margin: 0;
+  line-height: 1.2;
+}
+.app-subtitle {
+  font-size: 0.9rem;
+  color: #475569;
+  margin: 0.25rem 0 0 0;
+}
+.tech-badge {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #0F766E;
+  background: #F0FDFA;
+  border: 1px solid #99F6E4;
+  border-radius: 999px;
+  padding: 0.35rem 0.85rem;
+  white-space: nowrap;
+}
+
+/* Native bordered Streamlit containers styled cleanly */
+[class*="st-key-upload_panel"] {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0 !important;
+  border-radius: 14px !important;
+  padding: 0.9rem 1.1rem !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+  margin-bottom: 0.9rem;
+}
+
+[class*="st-key-face_panel"] {
+  background: #FFFFFF;
+  border: 1px solid #BFDBFE !important;
+  border-top: 4px solid #2563EB !important;
+  border-radius: 14px !important;
+  padding: 0.9rem !important;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.06);
+}
+
+[class*="st-key-score_panel"] {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0 !important;
+  border-radius: 14px !important;
+  padding: 1.1rem 1.25rem !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+}
+
+/* Scoped sample button palettes */
+[class*="st-key-sample_col"] .stButton:nth-of-type(1) > button,
+[class*="st-key-btn_genuine"] .stButton > button {
   background-color: #ECFDF5;
   color: #065F46;
   border: 1px solid #6EE7B7;
+  border-radius: 10px;
   font-weight: 600;
 }
-[class*="st-key-sample_btns_row"] div[data-testid="stHorizontalBlock"] > div:nth-child(1) .stButton > button:hover {
+[class*="st-key-btn_genuine"] .stButton > button:hover {
   background-color: #D1FAE5;
   border-color: #10B981;
 }
-[class*="st-key-sample_btns_row"] div[data-testid="stHorizontalBlock"] > div:nth-child(2) .stButton > button {
+
+[class*="st-key-btn_morphed"] .stButton > button {
   background-color: #FFF7ED;
   color: #9A3412;
   border: 1px solid #FDBA74;
+  border-radius: 10px;
   font-weight: 600;
 }
-[class*="st-key-sample_btns_row"] div[data-testid="stHorizontalBlock"] > div:nth-child(2) .stButton > button:hover {
+[class*="st-key-btn_morphed"] .stButton > button:hover {
   background-color: #FFEDD5;
   border-color: #EA580C;
-}
-[class*="st-key-eval_section"] .stButton > button {
-  background-color: #0D9488;
-  color: #FFFFFF;
-  border: 1px solid #0F766E;
-  font-weight: 600;
-}
-[class*="st-key-eval_section"] .stButton > button:hover {
-  background-color: #0F766E;
 }
 
 /* Primary PDF CTA in rich Indigo-Violet */
@@ -71,53 +148,46 @@ _LIGHT_PALETTE_CSS = """
   background: linear-gradient(135deg, #4F46E5 0%, #6D28D9 100%);
   color: #FFFFFF;
   border: 1px solid #4338CA;
+  border-radius: 10px;
   font-weight: 600;
+  padding: 0.55rem 1rem;
 }
 .stButton > button[kind="primary"]:hover,
 .stDownloadButton > button[kind="primary"]:hover {
   background: linear-gradient(135deg, #4338CA 0%, #5B21B6 100%);
-  border-color: #3730A3;
+  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.22);
 }
 
-/* Module-coded light cards & badges */
-.face-card {
-  background: #FFFFFF;
-  border: 1px solid #BFDBFE;
-  border-top: 3px solid #2563EB;
+[class*="st-key-eval_section"] .stButton > button {
+  background-color: #0D9488;
+  color: #FFFFFF;
+  border: 1px solid #0F766E;
   border-radius: 10px;
-  padding: 0.75rem 0.75rem 0.45rem 0.75rem;
+  font-weight: 600;
 }
-
-.score-card {
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-radius: 10px;
-  padding: 1.05rem 1.15rem;
-  margin-bottom: 0.7rem;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+[class*="st-key-eval_section"] .stButton > button:hover {
+  background-color: #0F766E;
 }
 
 .mod-pill {
   display: inline-block;
   font-size: 0.72rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  padding: 0.2rem 0.6rem;
+  padding: 0.22rem 0.65rem;
   border-radius: 999px;
-  margin-bottom: 0.35rem;
 }
 .pill-blue   { background: #EFF6FF; color: #1D4ED8; border: 1px solid #93C5FD; }
 .pill-indigo { background: #EEF2FF; color: #4338CA; border: 1px solid #A5B4FC; }
 .pill-teal   { background: #F0FDFA; color: #0F766E; border: 1px solid #5EEAD4; }
-.pill-amber  { background: #FFFBEB; color: #B45309; border: 1px solid #FCD34D; }
 .pill-purple { background: #FAF5FF; color: #6D28D9; border: 1px solid #C4B5FD; }
 
 .sem-badge {
   display: inline-block;
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 700;
-  padding: 0.22rem 0.65rem;
+  padding: 0.24rem 0.72rem;
   border-radius: 999px;
 }
 .sem-low  { background: #ECFDF5; color: #065F46; border: 1px solid #6EE7B7; }
@@ -126,11 +196,11 @@ _LIGHT_PALETTE_CSS = """
 
 .sem-bar-track {
   width: 100%;
-  height: 10px;
+  height: 12px;
   background: #E2E8F0;
   border-radius: 999px;
   overflow: hidden;
-  margin: 0.45rem 0 0.65rem 0;
+  margin: 0.5rem 0 0.75rem 0;
 }
 .sem-bar-fill {
   height: 100%;
@@ -141,11 +211,10 @@ _LIGHT_PALETTE_CSS = """
   display: flex;
   align-items: center;
   gap: 0.55rem;
-  padding: 0.45rem 0.75rem;
-  border-radius: 8px;
-  margin: 0.6rem 0 0.35rem 0;
+  padding: 0.45rem 0.8rem;
+  border-radius: 9px;
+  margin: 0.65rem 0 0.4rem 0;
   font-weight: 600;
-  font-size: 0.92rem;
 }
 </style>
 """
@@ -158,8 +227,8 @@ def _load_sample(path: Path) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="Face Morphing Detection", layout="centered")
-    st.markdown(_LIGHT_PALETTE_CSS, unsafe_allow_html=True)
+    st.set_page_config(page_title="Face Morphing Detection", layout="wide")
+    st.markdown(_PRESENTABLE_LIGHT_CSS, unsafe_allow_html=True)
 
     if "img_bytes" not in st.session_state:
         st.session_state["img_bytes"] = None
@@ -167,31 +236,49 @@ def main() -> None:
         st.session_state["pdf_bytes"] = None
         st.session_state["pdf_name"] = None
 
-    st.title("Face Morphing Detection")
-    st.caption("Classical RGB colour & texture screening (no AI/ML/DL)")
-
-    # Upload + quick test sample triggers
-    uploaded = st.file_uploader(
-        "Upload a face photo (JPG, JPEG, PNG)",
-        type=["jpg", "jpeg", "png"],
+    st.markdown(
+        """
+        <div class="app-header">
+          <div>
+            <div class="app-title">Face Morphing Detection</div>
+            <p class="app-subtitle">Classical 8-bit RGB colour, histogram &amp; LBP texture screening</p>
+          </div>
+          <span class="tech-badge">Classical DIP · Zero AI / ML</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
-    if uploaded is not None:
-        raw = uploaded.getvalue()
-        if raw != st.session_state["img_bytes"]:
-            st.session_state["img_bytes"] = raw
-            st.session_state["img_name"] = uploaded.name
-            st.session_state["pdf_bytes"] = None
 
-    with st.container(key="sample_btns_row"):
-        s1, s2, _ = st.columns([1.0, 1.0, 2.0])
-        gen_sample = SAMPLES_DIR / "genuine" / "genuine_01.png"
-        mor_sample = SAMPLES_DIR / "morphed" / "morphed_01.png"
-        if gen_sample.exists() and s1.button("Try Genuine", width="stretch"):
-            _load_sample(gen_sample)
-            st.rerun()
-        if mor_sample.exists() and s2.button("Try Morphed", width="stretch"):
-            _load_sample(mor_sample)
-            st.rerun()
+    # Clean Upload & Quick Samples Card
+    with st.container(key="upload_panel", border=True):
+        up_col, sample_col = st.columns([2.1, 1.0], gap="medium")
+        with up_col:
+            uploaded = st.file_uploader(
+                "Upload a face photo (JPG, JPEG, PNG)",
+                type=["jpg", "jpeg", "png"],
+            )
+            if uploaded is not None:
+                raw = uploaded.getvalue()
+                if raw != st.session_state["img_bytes"]:
+                    st.session_state["img_bytes"] = raw
+                    st.session_state["img_name"] = uploaded.name
+                    st.session_state["pdf_bytes"] = None
+
+        with sample_col:
+            st.markdown(
+                "<div style='font-size:0.82rem;font-weight:600;color:#475569;margin-bottom:0.45rem;'>Quick Demo Samples</div>",
+                unsafe_allow_html=True,
+            )
+            gen_sample = SAMPLES_DIR / "genuine" / "genuine_01.png"
+            mor_sample = SAMPLES_DIR / "morphed" / "morphed_01.png"
+            with st.container(key="btn_genuine"):
+                if gen_sample.exists() and st.button("Try Genuine", width="stretch"):
+                    _load_sample(gen_sample)
+                    st.rerun()
+            with st.container(key="btn_morphed"):
+                if mor_sample.exists() and st.button("Try Morphed", width="stretch"):
+                    _load_sample(mor_sample)
+                    st.rerun()
 
     raw_bytes = st.session_state.get("img_bytes")
     filename = st.session_state.get("img_name") or "input.png"
@@ -233,86 +320,80 @@ def main() -> None:
         preproc = result["preprocessing"]
         rules = result["rules"]
 
-        # Semantic color scale derived directly from computed morphing suspicion score
+        # Semantic color scale aligned cleanly with threshold 46.0
         suspicion = float(rules["overall_score"])
         validity = round(max(0.0, min(100.0, 100.0 - suspicion)), 1)
-        if suspicion < 45.0:
+        if suspicion < DEFAULT_SCREENING_THRESHOLD:
             sem_cls, sem_label = "sem-low", "Low Suspicion"
-            bar_color, card_border = "#059669", "#10B981"
-            msg_color = "#065F46"
+            bar_color, msg_color = "#059669", "#065F46"
             summary_txt = "Looks consistent with natural colour & skin texture."
-        elif suspicion < 58.0:
+        elif suspicion < 56.0:
             sem_cls, sem_label = "sem-med", "Medium Suspicion"
-            bar_color, card_border = "#D97706", "#F59E0B"
-            msg_color = "#92400E"
+            bar_color, msg_color = "#D97706", "#92400E"
             summary_txt = "Moderate smoothing or colour-blending clues detected — review recommended."
         else:
             sem_cls, sem_label = "sem-high", "High Suspicion"
-            bar_color, card_border = "#DC2626", "#EF4444"
-            msg_color = "#991B1B"
+            bar_color, msg_color = "#DC2626", "#991B1B"
             summary_txt = "Strong smoothing or colour-blending clues detected — review recommended."
 
-        st.divider()
-        col_img, col_score = st.columns([1.0, 1.35])
+        col_img, col_score = st.columns([1.0, 1.4], gap="medium")
 
         with col_img:
-            st.markdown(
-                '<div class="face-card"><span class="mod-pill pill-blue">Face Detection · RGB</span>',
-                unsafe_allow_html=True,
-            )
-            st.image(
-                draw_face_boxes_rgb(rgb, [preproc["selected_box"]], selected_index=0),
-                caption=metadata["filename"],
-                width="stretch",
-            )
-            st.markdown("</div>", unsafe_allow_html=True)
-
-        with col_score:
-            st.markdown(
-                f"""
-                <div class="score-card" style="border-top: 3px solid {card_border};">
-                  <div style="display:flex;align-items:center;justify-content:space-between;">
-                    <span style="font-size:0.82rem;font-weight:600;color:#475569;text-transform:uppercase;letter-spacing:0.05em;">
-                      Face Validity Score
-                    </span>
-                    <span class="sem-badge {sem_cls}">{sem_label}</span>
-                  </div>
-                  <div style="font-size:2.3rem;font-weight:700;color:#0F172A;margin-top:0.2rem;line-height:1.1;">
-                    {validity:.1f} <span style="font-size:1.1rem;font-weight:500;color:#64748B;">/ 100</span>
-                  </div>
-                  <div class="sem-bar-track">
-                    <div class="sem-bar-fill" style="width:{validity:.1f}%;background-color:{bar_color};"></div>
-                  </div>
-                  <p style="color:{msg_color};font-weight:600;margin:0.3rem 0 0.45rem 0;font-size:0.95rem;">
-                    {summary_txt}
-                  </p>
-                  <div style="font-size:0.78rem;color:#64748B;">
-                    Heuristic screening only (morph clue index: {suspicion:.1f}/100). Download the PDF report for full histograms, LBP maps, and formulas.
-                  </div>
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-
-            # One-click PDF generation containing all technical data & plots
-            if st.session_state.get("pdf_bytes") is None:
-                if st.button("Prepare Technical PDF Report", type="primary", width="stretch"):
-                    with st.spinner("Generating PDF report..."):
-                        pdf_p = generate_visual_pdf_report(result)
-                        st.session_state["pdf_bytes"] = pdf_p.read_bytes()
-                        st.session_state["pdf_name"] = pdf_p.name
-                    st.rerun()
-            else:
-                st.download_button(
-                    "Download Full Technical PDF Report",
-                    data=st.session_state["pdf_bytes"],
-                    file_name=st.session_state["pdf_name"],
-                    mime="application/pdf",
-                    type="primary",
+            with st.container(key="face_panel", border=True):
+                st.markdown(
+                    '<span class="mod-pill pill-blue" style="margin-bottom:0.45rem;">Face Detection · RGB</span>',
+                    unsafe_allow_html=True,
+                )
+                st.image(
+                    draw_face_boxes_rgb(rgb, [preproc["selected_box"]], selected_index=0),
+                    caption=f"{metadata['filename']} ({metadata['width']}x{metadata['height']})",
                     width="stretch",
                 )
 
-        # Keep visual charts neatly tucked away unless user wants to inspect them
+        with col_score:
+            with st.container(key="score_panel", border=True):
+                st.markdown(
+                    f"""
+                    <div style="display:flex;align-items:center;justify-content:space-between;">
+                      <span style="font-size:0.8rem;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.05em;">
+                        Face Validity Score
+                      </span>
+                      <span class="sem-badge {sem_cls}">{sem_label}</span>
+                    </div>
+                    <div style="font-size:2.55rem;font-weight:800;color:#0F172A;margin-top:0.25rem;line-height:1.1;">
+                      {validity:.1f} <span style="font-size:1.15rem;font-weight:500;color:#64748B;">/ 100</span>
+                    </div>
+                    <div class="sem-bar-track">
+                      <div class="sem-bar-fill" style="width:{validity:.1f}%;background-color:{bar_color};"></div>
+                    </div>
+                    <p style="color:{msg_color};font-weight:600;margin:0.25rem 0 0.55rem 0;font-size:0.96rem;">
+                      {summary_txt}
+                    </p>
+                    <div style="font-size:0.8rem;color:#64748B;margin-bottom:0.85rem;">
+                      Heuristic screening only (morph clue index: {suspicion:.1f}/100). Download the PDF report for full histograms, LBP maps, and formulas.
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+
+                if st.session_state.get("pdf_bytes") is None:
+                    if st.button("Prepare Technical PDF Report", type="primary", width="stretch"):
+                        with st.spinner("Generating PDF report..."):
+                            pdf_p = generate_visual_pdf_report(result)
+                            st.session_state["pdf_bytes"] = pdf_p.read_bytes()
+                            st.session_state["pdf_name"] = pdf_p.name
+                        st.rerun()
+                else:
+                    st.download_button(
+                        "Download Full Technical PDF Report",
+                        data=st.session_state["pdf_bytes"],
+                        file_name=st.session_state["pdf_name"],
+                        mime="application/pdf",
+                        type="primary",
+                        width="stretch",
+                    )
+
+        # Optional signal-processing visuals collapsed cleanly below
         with st.expander("View Signal-Processing Charts", expanded=False):
             chart_sections = [
                 (
@@ -358,7 +439,7 @@ def main() -> None:
                 st.pyplot(fig, width="stretch")
                 plt.close(fig)
 
-    # Secondary collapsed dataset benchmark (zero clutter on main screen)
+    # Secondary collapsed dataset benchmark
     with st.expander("Dataset Dev / Eval Evaluation", expanded=False):
         with st.container(key="eval_section"):
             ds_dir = st.text_input("Dataset folder (genuine/ & morphed/)", value=str(SAMPLES_DIR))
