@@ -288,6 +288,7 @@ def run_complete_pipeline(
 def build_before_after_figure(preproc: dict[str, Any]) -> plt.Figure:
     """Plot original RGB crop alongside RGB CLAHE, Gaussian, Median, Bilateral & Noise Residual."""
     fig, axes = plt.subplots(2, 3, figsize=(11.0, 6.8), dpi=130)
+    fig.patch.set_facecolor("#F8FAFC")
     cmp = preproc["comparisons"]
     panels = [
         (preproc["detection_vis"], f"1. Input & Localization ({preproc['selected_box'].source})"),
@@ -299,10 +300,18 @@ def build_before_after_figure(preproc: dict[str, Any]) -> plt.Figure:
     ]
     for ax, (img, title) in zip(axes.ravel(), panels):
         ax.imshow(img)
-        ax.set_title(title, fontsize=9, fontweight="bold")
+        ax.set_title(title, fontsize=9, fontweight="bold", color="#1E3A8A")
         ax.set_xticks([])
         ax.set_yticks([])
-    fig.suptitle("Module 2: Colour Preprocessing (8-bit RGB Preserved Throughout)", fontsize=11, fontweight="bold")
+        for spine in ax.spines.values():
+            spine.set_color("#93C5FD")
+            spine.set_linewidth(1.1)
+    fig.suptitle(
+        "Module 2: Face Detection & Colour Preprocessing (8-bit RGB)",
+        fontsize=11,
+        fontweight="bold",
+        color="#1D4ED8",
+    )
     fig.tight_layout(rect=[0, 0, 1, 0.95])
     return fig
 
@@ -310,40 +319,46 @@ def build_before_after_figure(preproc: dict[str, Any]) -> plt.Figure:
 def build_histogram_figure(hist_res: dict[str, Any]) -> plt.Figure:
     """Plot whole-face R/G/B histograms alongside block occupied-bin & entropy grids."""
     fig, axes = plt.subplots(1, 3, figsize=(12.2, 4.0), dpi=130, gridspec_kw={"width_ratios": [1.5, 1.0, 1.0]})
+    fig.patch.set_facecolor("#F8FAFC")
     ax_h, ax_occ, ax_ent = axes
+    ax_h.set_facecolor("#FFFFFF")
 
     bins = np.arange(256)
-    colors = {"Red": "#D62728", "Green": "#2CA02C", "Blue": "#1F77B4"}
+    colors = {"Red": "#DC2626", "Green": "#059669", "Blue": "#2563EB"}
     for cname in CHANNELS:
         st_c = hist_res["whole_face"][cname]
         ax_h.plot(
             bins,
             st_c["pdf"],
             color=colors[cname],
-            linewidth=1.5,
+            linewidth=1.6,
             label=f"{cname}: occ={st_c['occupied_bin_fraction']:.2f}, H={st_c['entropy_bits']:.2f}",
         )
+        ax_h.fill_between(bins, st_c["pdf"], color=colors[cname], alpha=0.10)
     ax_h.set_xlim(0, 255)
-    ax_h.set_xlabel("Intensity (0-255)")
-    ax_h.set_ylabel("Probability")
-    ax_h.set_title("Whole-Face R/G/B Histograms")
-    ax_h.grid(True, linestyle="--", alpha=0.4)
+    ax_h.set_xlabel("Intensity (0-255)", color="#1E293B")
+    ax_h.set_ylabel("Probability", color="#1E293B")
+    ax_h.set_title("Whole-Face R/G/B Histograms", color="#3730A3", fontweight="bold")
+    ax_h.grid(True, linestyle="--", alpha=0.35, color="#CBD5E1")
+    for spine in ax_h.spines.values():
+        spine.set_color("#C7D2FE")
     ax_h.legend(fontsize=8)
 
     im1 = ax_occ.imshow(hist_res["occupied_grid"], cmap="YlGnBu", vmin=0.0, vmax=1.0)
-    ax_occ.set_title("Block Occupied-Bin Fraction")
+    ax_occ.set_title("Block Occupied-Bin Fraction", color="#0F766E", fontweight="bold")
     for r in range(hist_res["occupied_grid"].shape[0]):
         for c in range(hist_res["occupied_grid"].shape[1]):
             val = hist_res["occupied_grid"][r, c]
-            ax_occ.text(c, r, f"{val:.2f}", ha="center", va="center", fontsize=8, color="black" if val > 0.45 else "white")
+            ax_occ.text(c, r, f"{val:.2f}", ha="center", va="center", fontsize=8, color="#0F172A" if val > 0.45 else "#FFFFFF")
     fig.colorbar(im1, ax=ax_occ, fraction=0.046, pad=0.04)
 
-    im2 = ax_ent.imshow(hist_res["entropy_grid"], cmap="viridis")
-    ax_ent.set_title("Block RGB Entropy (bits)")
+    im2 = ax_ent.imshow(hist_res["entropy_grid"], cmap="PuBu")
+    ax_ent.set_title("Block RGB Entropy (bits)", color="#3730A3", fontweight="bold")
+    ent_mid = 0.5 * (float(np.min(hist_res["entropy_grid"])) + float(np.max(hist_res["entropy_grid"])))
     for r in range(hist_res["entropy_grid"].shape[0]):
         for c in range(hist_res["entropy_grid"].shape[1]):
             val = hist_res["entropy_grid"][r, c]
-            ax_ent.text(c, r, f"{val:.2f}", ha="center", va="center", fontsize=8, color="white")
+            ax_ent.text(c, r, f"{val:.2f}", ha="center", va="center", fontsize=8, color="#FFFFFF" if val >= ent_mid else "#0F172A")
     fig.colorbar(im2, ax=ax_ent, fraction=0.046, pad=0.04)
 
     fig.tight_layout()
@@ -353,47 +368,53 @@ def build_histogram_figure(hist_res: dict[str, Any]) -> plt.Figure:
 def build_lbp_figure(face_rgb: np.ndarray, lbp_res: dict[str, Any]) -> plt.Figure:
     """Plot 8-bit RGB input, per-channel RGB LBP map, and R/G/B 59-bin LBP histograms."""
     fig = plt.figure(figsize=(12.2, 5.6), dpi=130)
+    fig.patch.set_facecolor("#F0FDFA")
     gs = fig.add_gridspec(2, 3, height_ratios=[1.1, 1.0])
 
     ax_rgb = fig.add_subplot(gs[0, 0])
     ax_lbp_map = fig.add_subplot(gs[0, 1])
     ax_ent_grid = fig.add_subplot(gs[0, 2])
     ax_hist = fig.add_subplot(gs[1, :])
+    ax_hist.set_facecolor("#FFFFFF")
 
     ax_rgb.imshow(face_rgb)
-    ax_rgb.set_title("Normalized 8-bit RGB Face")
+    ax_rgb.set_title("Normalized 8-bit RGB Face", color="#0F766E", fontweight="bold")
     ax_rgb.set_xticks([])
     ax_rgb.set_yticks([])
 
     ax_lbp_map.imshow(lbp_res["lbp_rgb_map"])
-    ax_lbp_map.set_title("RGB Channel-Wise LBP Map (3x3)")
+    ax_lbp_map.set_title("RGB Channel-Wise LBP Map (3x3)", color="#0F766E", fontweight="bold")
     ax_lbp_map.set_xticks([])
     ax_lbp_map.set_yticks([])
 
-    im = ax_ent_grid.imshow(lbp_res["entropy_grid"], cmap="plasma")
-    ax_ent_grid.set_title("Block Mean LBP Entropy (59-bin)")
+    im = ax_ent_grid.imshow(lbp_res["entropy_grid"], cmap="YlGn")
+    ax_ent_grid.set_title("Block Mean LBP Entropy (59-bin)", color="#0F766E", fontweight="bold")
+    ent_mid = 0.5 * (float(np.min(lbp_res["entropy_grid"])) + float(np.max(lbp_res["entropy_grid"])))
     for r in range(lbp_res["entropy_grid"].shape[0]):
         for c in range(lbp_res["entropy_grid"].shape[1]):
             v = lbp_res["entropy_grid"][r, c]
-            ax_ent_grid.text(c, r, f"{v:.2f}", ha="center", va="center", fontsize=8, color="white")
+            ax_ent_grid.text(c, r, f"{v:.2f}", ha="center", va="center", fontsize=8, color="#FFFFFF" if v >= ent_mid else "#0F172A")
     fig.colorbar(im, ax=ax_ent_grid, fraction=0.046, pad=0.04)
 
     bins_59 = np.arange(59)
-    colors = {"Red": "#D62728", "Green": "#2CA02C", "Blue": "#1F77B4"}
+    colors = {"Red": "#DC2626", "Green": "#0D9488", "Blue": "#2563EB"}
     for cname in CHANNELS:
         wf = lbp_res["whole_face"][cname]
         ax_hist.plot(
             bins_59,
             wf["hist_59"],
             color=colors[cname],
-            linewidth=1.6,
+            linewidth=1.7,
             label=f"{cname} LBP (H59={wf['entropy_59']:.2f}, extrema={wf['flat_extrema_ratio']*100:.1f}%)",
         )
+        ax_hist.fill_between(bins_59, wf["hist_59"], color=colors[cname], alpha=0.08)
     ax_hist.set_xlim(0, 58)
-    ax_hist.set_xlabel("Uniform LBP Bin (0-57 Uniform Patterns | 58 Non-Uniform)")
-    ax_hist.set_ylabel("Probability")
-    ax_hist.set_title("Per-Channel 59-Bin Uniform LBP Histograms (No Grayscale)")
-    ax_hist.grid(True, linestyle="--", alpha=0.4)
+    ax_hist.set_xlabel("Uniform LBP Bin (0-57 Uniform Patterns | 58 Non-Uniform)", color="#134E4A")
+    ax_hist.set_ylabel("Probability", color="#134E4A")
+    ax_hist.set_title("Per-Channel 59-Bin Uniform LBP Histograms (Teal Texture Identity)", color="#0F766E", fontweight="bold")
+    ax_hist.grid(True, linestyle="--", alpha=0.35, color="#99F6E4")
+    for spine in ax_hist.spines.values():
+        spine.set_color("#5EEAD4")
     ax_hist.legend(fontsize=8.5)
 
     fig.tight_layout()
@@ -405,16 +426,24 @@ def build_block_ranking_figure(face_rgb: np.ndarray, rule_res: dict[str, Any]) -
     fig, (ax_ov, ax_bar) = plt.subplots(
         1, 2, figsize=(12.2, 4.8), dpi=130, gridspec_kw={"width_ratios": [1.0, 1.35]}
     )
+    fig.patch.set_facecolor("#FAF5FF")
+    ax_bar.set_facecolor("#FFFFFF")
 
     overlay = face_rgb.copy()
     thresh = rule_res["threshold_used"]
     for b in rule_res["block_rankings"]:
         x1, y1, x2, y2 = b["box"]
-        color = (220, 45, 45) if b["flagged"] else (35, 175, 95)
+        sc = b["suspicion_score"]
+        if sc >= 58.0:
+            color = (220, 38, 38)     # Red = high
+        elif sc >= 45.0:
+            color = (217, 119, 6)     # Amber = medium
+        else:
+            color = (5, 150, 105)     # Emerald = low
         cv2.rectangle(overlay, (x1, y1), (x2 - 1, y2 - 1), color, 2)
         cv2.putText(
             overlay,
-            f"#{b['rank']} {b['suspicion_score']:.0f}",
+            f"#{b['rank']} {sc:.0f}",
             (x1 + 4, y1 + 16),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.38,
@@ -424,27 +453,34 @@ def build_block_ranking_figure(face_rgb: np.ndarray, rule_res: dict[str, Any]) -
         )
 
     ax_ov.imshow(overlay)
-    ax_ov.set_title(f"4x4 Block Rank Overlay (Flag >= {thresh:.1f})")
+    ax_ov.set_title(f"4x4 Region Block Overlay (Flag >= {thresh:.1f})", color="#6D28D9", fontweight="bold")
     ax_ov.set_xticks([])
     ax_ov.set_yticks([])
 
     ranked = rule_res["block_rankings"]
     labels = [f"Rank {b['rank']:>2} · {b['label']}" for b in ranked]
     scores = [b["suspicion_score"] for b in ranked]
-    bar_colors = ["#DC2626" if b["flagged"] else "#2563EB" for b in ranked]
+    bar_colors = [
+        "#DC2626" if s >= 58.0 else ("#D97706" if s >= 45.0 else "#059669")
+        for s in scores
+    ]
     y = np.arange(len(ranked))
 
-    ax_bar.barh(y, scores, color=bar_colors, height=0.72)
-    ax_bar.axvline(thresh, color="#D97706", linestyle="--", linewidth=1.4, label=f"Threshold ({thresh:.1f})")
+    ax_bar.barh(y, scores, color=bar_colors, height=0.72, alpha=0.90)
+    ax_bar.axvline(thresh, color="#7C3AED", linestyle="--", linewidth=1.6, label=f"Threshold ({thresh:.1f})")
     ax_bar.set_yticks(y)
-    ax_bar.set_yticklabels(labels, fontsize=8)
+    ax_bar.set_yticklabels(labels, fontsize=8, color="#1E293B")
     ax_bar.invert_yaxis()
     ax_bar.set_xlim(0, 105)
-    ax_bar.set_xlabel("Block Suspicion Score (0-100)")
+    ax_bar.set_xlabel("Block Suspicion Score (0-100)", color="#1E293B")
     ax_bar.set_title(
-        f"Block Ranking — Overall Score: {rule_res['overall_score']:.1f}/100 ({'FLAGGED' if rule_res['flagged'] else 'BASELINE'})"
+        f"Smoothness & Region Ranking — Suspicion: {rule_res['overall_score']:.1f}/100",
+        color="#6D28D9",
+        fontweight="bold",
     )
-    ax_bar.grid(True, axis="x", linestyle="--", alpha=0.4)
+    ax_bar.grid(True, axis="x", linestyle="--", alpha=0.35, color="#DDD6FE")
+    for spine in ax_bar.spines.values():
+        spine.set_color("#C4B5FD")
     ax_bar.legend(fontsize=8)
 
     fig.tight_layout()
