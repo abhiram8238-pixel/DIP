@@ -349,7 +349,7 @@ def build_histogram_figure(hist_res: dict[str, Any]) -> plt.Figure:
     for r in range(hist_res["occupied_grid"].shape[0]):
         for c in range(hist_res["occupied_grid"].shape[1]):
             val = hist_res["occupied_grid"][r, c]
-            ax_occ.text(c, r, f"{val:.2f}", ha="center", va="center", fontsize=8, color="#0F172A" if val > 0.45 else "#FFFFFF")
+            ax_occ.text(c, r, f"{val:.2f}", ha="center", va="center", fontsize=8, color="#FFFFFF" if val >= 0.50 else "#0F172A")
     fig.colorbar(im1, ax=ax_occ, fraction=0.046, pad=0.04)
 
     im2 = ax_ent.imshow(hist_res["entropy_grid"], cmap="PuBu")
