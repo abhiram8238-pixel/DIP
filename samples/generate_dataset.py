@@ -89,12 +89,18 @@ def generate_dataset(samples_root: str | Path = "samples") -> None:
         genuine_imgs.append(img)
         cv2.imwrite(str(gen_dir / f"genuine_{idx:02d}.png"), cv2.cvtColor(img, cv2.COLOR_RGB2BGR))
 
-    # Build 6 morphed composites via geometric warp + alpha-blending + interior smoothing
+    # Build 6 clean-blend (warp + 50/50 alpha) and 6 smoothed morphed composites
     for idx in range(len(genuine_imgs)):
         a = genuine_imgs[idx]
         b = genuine_imgs[(idx + 1) % len(genuine_imgs)]
         mat = cv2.getRotationMatrix2D((256, 256), 2.0 + 0.4 * idx, 0.97)
         b_warp = cv2.warpAffine(b, mat, (512, 512), borderMode=cv2.BORDER_REFLECT_101)
+        clean_blend = cv2.addWeighted(a, 0.5, b_warp, 0.5, 0)
+        cv2.imwrite(
+            str(mor_dir / f"morphed_subtle_{idx + 1:02d}.png"),
+            cv2.cvtColor(clean_blend, cv2.COLOR_RGB2BGR),
+        )
+
         blended = cv2.addWeighted(cv2.GaussianBlur(a, (9, 9), 2.2), 0.5, b_warp, 0.5, 0)
 
         mask = np.zeros((512, 512), dtype=np.float32)

@@ -24,6 +24,7 @@ from modules.input_validation import (
 )
 from modules.lbp_texture import analyze_rgb_lbp_texture, compute_channel_lbp
 from modules.rule_reporting import (
+    SENSITIVITY_NOTES,
     evaluate_labelled_dataset,
     generate_visual_pdf_report,
     run_complete_pipeline,
@@ -182,6 +183,13 @@ class TestRGBMorphingSynopsis(unittest.TestCase):
         self.assertFalse(res_g["rules"]["flagged"])
         self.assertTrue(res_m["rules"]["flagged"])
         self.assertIn("NOT a final verdict", res_g["rules"]["notice"])
+        self.assertIn("clean_blends", SENSITIVITY_NOTES)
+        self.assertIn("core_ghost_ratio", res_m["rules"]["core_metrics"])
+        self.assertIn("core_ms_edge_sharpness", res_m["rules"]["core_metrics"])
+
+        subtle_rgb, subtle_meta = validate_and_load_path(SAMPLES_DIR / "morphed" / "morphed_subtle_01.png")
+        res_subtle = run_complete_pipeline(subtle_rgb, subtle_meta)
+        self.assertGreater(res_subtle["rules"]["overall_score"], res_g["rules"]["overall_score"])
 
         # Pure 50/50 warp + alpha blend on realistic camera-grain portraits (no extra blur) must also flag
         from samples.generate_dataset import _make_portrait
@@ -200,6 +208,8 @@ class TestRGBMorphingSynopsis(unittest.TestCase):
         self.assertEqual(ranks, list(range(1, 17)))
         scores = [b["suspicion_score"] for b in res_m["rules"]["block_rankings"]]
         self.assertEqual(scores, sorted(scores, reverse=True))
+        self.assertIn("ghost_ratio", res_m["rules"]["block_rankings"][0])
+        self.assertIn("edge_doubling", res_m["rules"]["block_rankings"][0]["sub_scores"])
 
         with tempfile.TemporaryDirectory() as tmp:
             pdf_out = generate_visual_pdf_report(res_m, Path(tmp) / "report.pdf")
@@ -210,8 +220,8 @@ class TestRGBMorphingSynopsis(unittest.TestCase):
         # Ensure threshold tuned on dev is applied unchanged on eval
         self.assertEqual(ev["dev"]["threshold"], ev["tuned_threshold"])
         self.assertEqual(ev["eval"]["threshold"], ev["tuned_threshold"])
-        self.assertLessEqual(ev["eval"]["far"], 0.25)
-        self.assertLessEqual(ev["eval"]["miss_rate"], 0.25)
+        self.assertEqual(ev["eval"]["far"], 0.0)
+        self.assertEqual(ev["eval"]["miss_rate"], 0.0)
 
 
 if __name__ == "__main__":

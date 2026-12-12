@@ -68,13 +68,15 @@ $$\text{LBP}_c(x, y) = \sum_{p=0}^{7} s(I_c(x_p, y_p) - I_c(x, y))\cdot 2^p, \qu
 - **Why it helps:** Warping and blending smooth out fine skin pores across RGB channels, reducing 59-bin LBP entropy and increasing monotonic extrema codes (`0` and `255`).
 
 ### Module 5 — Block Ranking, Visual Reporting & Dev/Eval Discipline (`modules/rule_reporting.py`)
-For each block $b \in \{1\dots 16\}$, computes RGB smoothness indicators across R, G, and B channels:
+For each block $b \in \{1\dots 16\}$, computes RGB smoothness and edge-doubling indicators across R, G, and B channels:
 1. **Normalized RGB Laplacian Variance:** $\frac{\text{mean}_{c\in\{R,G,B\}}\text{Var}(\nabla^2 I_{b,c})}{\text{Var}_{\text{core}}}$
-2. **RGB Local Intensity Variance ($9\times 9$ box filter):** $\text{Var}_{\text{local}}(I_c) = E[I_c^2] - (E[I_c])^2$, yielding the block **flat-pixel ratio**
-3. **RGB Gradient Magnitude:** $\text{mean}_{c\in\{R,G,B\}}\sqrt{(\partial_x I_{b,c})^2 + (\partial_y I_{b,c})^2}$
-4. **Block Suspicion Score ($0\text{–}100$):**
-   $$S_b = 100 \times \left(0.30\cdot\text{SmoothnessDecay}_b + 0.25\cdot\text{Flatness}_b + 0.25\cdot\text{LBPTextureLoss}_b + 0.20\cdot\text{HistCompression}_b\right)$$
-- Ranks all 16 blocks descending by $S_b$, attaches supporting measurements per block, computes the overall screening score (`0.55 * mean(Top-6 Blocks) + 0.45 * Core Global Indicator`), and exports a 4-page visual PDF report.
+2. **RGB $3\times 3$ Median Micro-Residual:** $\frac{\text{mean}_{c\in\{R,G,B\}} |I_{b,c} - \text{Median}_3(I_{b,c})|}{\text{Std}_{\text{core}}}$
+3. **Multi-Scale Edge Sharpness:** $\frac{\text{mean}(|\nabla I_b|)}{\text{mean}(|\nabla (G_{7\times 7} * I_b)|)}$
+4. **Contrast-Normalized Edge Zero-Crossing (Ghost) Ratio:** $\frac{\text{ZC}(\nabla^2 I_b) \cdot \text{Std}_{\text{core}}}{\text{mean}(|\nabla I_b|)}$
+5. **RGB Local Intensity Variance ($9\times 9$ box filter):** $\text{Var}_{\text{local}}(I_c) = E[I_c^2] - (E[I_c])^2$, yielding the block **flat-pixel ratio**
+6. **Block Suspicion Score ($0\text{–}100$):**
+   $$S_b = 100 \times \left(0.32\cdot\text{SmoothnessDecay}_b + 0.20\cdot\text{Flatness}_b + 0.18\cdot\text{LBPTextureLoss}_b + 0.12\cdot\text{HistCompression}_b + 0.18\cdot\text{EdgeDoubling}_b\right)$$
+- Ranks all 16 blocks descending by $S_b$, attaches supporting measurements per block, excludes outer studio corners when computing the overall screening score (`0.42 * FacialBlockMean + 0.25 * InnerPeak + 0.33 * CoreGlobalIndicator`), and exports a 4-page visual PDF report.
 
 ---
 
@@ -107,3 +109,4 @@ pip install -r requirements.txt
 - **Compression:** Lossy JPEG quantization discards high-frequency micro-texture and creates discrete histogram gaps that can mimic smoothing.
 - **Resizing:** Upsampling blurs micro-edges via interpolation, whereas downsampling removes natural pore detail.
 - **Pose:** Head tilt or off-frontal angles shift facial features across the fixed $4\times 4$ block grid.
+- **Clean Blends:** A naive alpha-blend morph without an extra blur pass retains micro-grain and mainly leaves faint doubled/ghosted contours and slight edge softening, yielding narrower margins against genuine photos; labelled threshold tuning (`--evaluate`) is recommended before deployment.
