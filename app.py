@@ -112,7 +112,24 @@ def _on_nav_change() -> None:
         st.session_state["nav_view"] = picked
 
 
-def _render_top_bar() -> str:
+def _update_top_stats(slot: Any) -> None:
+    history = load_analysis_history()
+    pdf_count = len(list(REPORTS_DIR.glob("*.pdf")))
+    res = st.session_state.get("last_result")
+    score_txt = f"{res['morphing']['suspicion_score']:.1f}/100" if res else "--"
+    slot.markdown(
+        f"""
+        <div class="metric-strip" style="justify-content:flex-end; padding-top:0.2rem;">
+          <div><span class="metric-item-label">Analyzed </span><span class="metric-item-val">{len(history)}</span></div>
+          <div><span class="metric-item-label">PDFs </span><span class="metric-item-val">{pdf_count}</span></div>
+          <div><span class="metric-item-label">Active Score </span><span class="metric-item-val">{score_txt}</span></div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def _render_top_bar() -> tuple[str, Any]:
     st.markdown(
         """
         <div class="brand-bar">
@@ -126,11 +143,7 @@ def _render_top_bar() -> str:
         unsafe_allow_html=True,
     )
 
-    history = load_analysis_history()
-    pdf_count = len(list(REPORTS_DIR.glob("*.pdf")))
-    res = st.session_state.get("last_result")
-
-    nav_col, stat_col = st.columns([1.4, 1.0])
+    nav_col, stat_col = st.columns([1.15, 1.25])
     with nav_col:
         st.session_state["nav_segmented"] = st.session_state["nav_view"]
         st.segmented_control(
@@ -143,19 +156,9 @@ def _render_top_bar() -> str:
         )
 
     with stat_col:
-        score_txt = f"{res['morphing']['suspicion_score']:.1f}/100" if res else "--"
-        st.markdown(
-            f"""
-            <div class="metric-strip" style="justify-content:flex-end; padding-top:0.2rem;">
-              <div><span class="metric-item-label">Analyzed </span><span class="metric-item-val">{len(history)}</span></div>
-              <div><span class="metric-item-label">PDFs </span><span class="metric-item-val">{pdf_count}</span></div>
-              <div><span class="metric-item-label">Active Score </span><span class="metric-item-val">{score_txt}</span></div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        stat_slot = st.empty()
 
-    return st.session_state["nav_view"]
+    return st.session_state["nav_view"], stat_slot
 
 
 def _render_analyze_view() -> None:
@@ -201,7 +204,7 @@ def _render_analyze_view() -> None:
         if s1.button("Genuine Sample", width="stretch"):
             _load_sample(SAMPLES_DIR / "sample_genuine.png")
             st.rerun()
-        if s2.button("Morphed Sim Sample", width="stretch"):
+        if s2.button("Morphed Sample", width="stretch"):
             _load_sample(SAMPLES_DIR / "sample_morphed_sim.png")
             st.rerun()
         st.caption("Haar Cascade detection, RGB moments, LBP texture, smoothness, edges, and 8-region scoring run locally.")
@@ -317,11 +320,11 @@ def _render_analyze_view() -> None:
             f"""
             <div class="surface-card">
               <div class="metric-item-label">Heuristic Suspicion Score</div>
-              <div style="display:flex;align-items:baseline;gap:0.5rem;margin:0.25rem 0 0.55rem 0;">
-                <span style="font-family:ui-monospace,monospace;font-size:2.3rem;font-weight:800;color:#111827;">
+              <div style="display:flex;align-items:baseline;gap:0.45rem;flex-wrap:wrap;margin:0.25rem 0 0.55rem 0;">
+                <span style="font-family:ui-monospace,monospace;font-size:2.2rem;font-weight:800;color:#111827;white-space:nowrap;">
                   {morph['suspicion_score']:.2f}
                 </span>
-                <span style="color:#6B7280;font-size:1rem;">/ 100</span>
+                <span style="color:#6B7280;font-size:0.98rem;white-space:nowrap;">/ 100</span>
                 <span style="margin-left:auto;">{_tier_badge(morph['tier_code'], morph['risk_tier'])}</span>
               </div>
               <p style="font-size:0.88rem;color:#4B5563;margin:0 0 0.75rem 0;line-height:1.45;">
@@ -590,7 +593,7 @@ def main() -> None:
     )
     _init_session_state()
     _inject_theme_css()
-    active_view = _render_top_bar()
+    active_view, stat_slot = _render_top_bar()
 
     if active_view == "Analyze":
         _render_analyze_view()
@@ -598,6 +601,8 @@ def main() -> None:
         _render_breakdown_view()
     else:
         _render_reports_view()
+
+    _update_top_stats(stat_slot)
 
 
 if __name__ == "__main__":

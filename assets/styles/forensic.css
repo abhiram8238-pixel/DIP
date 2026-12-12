@@ -85,9 +85,10 @@ div[data-testid="stMainBlockContainer"],
 
 .metric-strip {
   display: flex;
-  gap: 1.5rem;
+  gap: 1.25rem;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 .metric-item-label {
