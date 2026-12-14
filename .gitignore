@@ -16,7 +16,7 @@ dist/
 data/
 outputs/
 reports/*.pdf
-reports/history.json
+reports/*.json
 !reports/.gitkeep
 
 # OS & editor files

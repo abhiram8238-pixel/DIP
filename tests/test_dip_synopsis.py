@@ -27,11 +27,14 @@ from modules.rule_reporting import (
     SENSITIVITY_NOTES,
     evaluate_labelled_dataset,
     generate_visual_pdf_report,
+    load_calibration_profile,
     run_complete_pipeline,
+    save_calibration_profile,
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SAMPLES_DIR = PROJECT_ROOT / "samples"
+DATASET_DIR = PROJECT_ROOT / "dataset"
 
 EXPECTED_MODULES = {
     "__init__.py",
@@ -222,6 +225,22 @@ class TestRGBMorphingSynopsis(unittest.TestCase):
         self.assertEqual(ev["eval"]["threshold"], ev["tuned_threshold"])
         self.assertEqual(ev["eval"]["far"], 0.0)
         self.assertEqual(ev["eval"]["miss_rate"], 0.0)
+
+        # Verify 40-image non-ML benchmark dataset calibration and profile persistence
+        self.assertTrue(DATASET_DIR.is_dir())
+        ev_ds = evaluate_labelled_dataset(DATASET_DIR, dev_ratio=0.5, seed=42)
+        self.assertGreaterEqual(ev_ds["counts"]["genuine"], 20)
+        self.assertGreaterEqual(ev_ds["counts"]["morphed"], 20)
+        self.assertIn("Non-ML", ev_ds["calibration_method"])
+        self.assertIn("mean_score", ev_ds["genuine_baseline"])
+        self.assertLessEqual(ev_ds["eval"]["balanced_error"], ev_ds["default_threshold_eval"]["balanced_error"])
+        self.assertLessEqual(ev_ds["eval"]["far"], 0.15)
+        self.assertLessEqual(ev_ds["eval"]["miss_rate"], 0.15)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cal_path = save_calibration_profile(ev_ds, Path(tmp) / "cal.json")
+            loaded = load_calibration_profile(cal_path)
+            self.assertAlmostEqual(loaded["tuned_threshold"], ev_ds["tuned_threshold"], places=3)
 
 
 if __name__ == "__main__":

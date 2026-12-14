@@ -28,10 +28,14 @@ dip/
 │   ├── histogram_analysis.py           # Module 3: Whole-face & per-block R/G/B histograms, occupied bins & entropy
 │   ├── lbp_texture.py                  # Module 4: Manual 3x3 LBP per R/G/B channel, histograms & texture maps
 │   └── rule_reporting.py               # Module 5: Per-block RGB smoothness rules, block ranking, PDF & dev/eval split
+├── dataset/
+│   ├── build_dataset.py                # Deterministic 40-image PNG+JPG benchmark generator (no ML)
+│   ├── genuine/                        # 20 labelled genuine RGB portraits
+│   └── morphed/                        # 20 labelled morphed RGB portraits (retouched, oval, smoothed)
 ├── samples/
-│   ├── generate_dataset.py             # Deterministic genuine/ & morphed/ RGB test fixtures
-│   ├── genuine/                        # Labelled genuine test samples
-│   └── morphed/                        # Labelled morphed test samples
+│   ├── generate_dataset.py             # Quick 18-image synthetic genuine/ & morphed/ fixtures
+│   ├── genuine/                        # 6 quick genuine samples
+│   └── morphed/                        # 12 quick morphed samples (smoothed & subtle clean blends)
 ├── reports/                            # Exported visual PDF screening reports
 └── tests/
     └── test_dip_synopsis.py            # Automated tests + strict stack/no-grayscale/no-AI audit
@@ -89,20 +93,24 @@ pip install -r requirements.txt
 # Launch lightweight Streamlit UI
 ./venv/bin/streamlit run app.py
 
-# Screen a single image via CLI + save visual PDF report
-./venv/bin/python main.py samples/morphed/morphed_01.png
+# Calibrate cutoff threshold (strictly on Dev split, zero ML) & evaluate on 40-image benchmark
+./venv/bin/python main.py --calibrate dataset --calibration-file reports/calibration_profile.json
 
-# Evaluate on a labelled dataset (genuine/ & morphed/) with strict dev/eval split
+# Screen a single image via CLI using calibrated cutoff + save visual PDF report
+./venv/bin/python main.py samples/morphed/morphed_01.png --calibration-file reports/calibration_profile.json
+
+# Evaluate quick fixture dataset
 ./venv/bin/python main.py --evaluate samples
 
 # Run unit tests + stack/no-grayscale/no-AI audit
 ./venv/bin/python -m unittest discover -s tests -v
 ```
 
-### Evaluation Protocol (`evaluate_labelled_dataset`)
+### Classical Dataset Calibration Without ML (`evaluate_labelled_dataset`)
 1. Splits `genuine/` and `morphed/` images deterministically into **Development** and **Evaluation** subsets.
-2. Sweeps candidate thresholds **only on Development** to minimize balanced error $\frac{1}{2}(\text{FAR} + \text{MissRate})$.
-3. Applies the frozen threshold **unchanged on Evaluation** and reports **False-Alarm Rate (FAR)** and **Miss Rate**.
+2. Computes descriptive **Genuine Baseline Statistics** ($\mu, \sigma$ across the Dev genuine portraits — pure arithmetic, **no ML classifier, no SVM, no neural net, no gradient descent**).
+3. Sweeps candidate 1D cutoff thresholds $\tau$ **strictly on Development** to minimize balanced error $\frac{1}{2}(\text{FAR} + \text{MissRate})$.
+4. Applies the frozen threshold $\tau$ **unchanged on Evaluation** and reports **False-Alarm Rate (FAR)** and **Miss Rate** side-by-side against the uncalibrated default threshold (`46.0`).
 
 ### Known Sensitivity Limitations
 - **Lighting:** Low or uneven illumination compresses raw pixel spread and alters block histogram entropy; normalization reduces global gain dependence, but deep shadows still raise flatness.

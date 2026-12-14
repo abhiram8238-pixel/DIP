@@ -26,6 +26,7 @@ from modules.rule_reporting import (
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 SAMPLES_DIR = PROJECT_ROOT / "samples"
+DATASET_DIR = PROJECT_ROOT / "dataset"
 
 _PRESENTABLE_LIGHT_CSS = """
 <style>
@@ -311,23 +312,25 @@ def main() -> None:
                     mh = mc4.slider("H", 32, max(33, img_h - my), min(max(33, img_h - my), def_h))
                     selected_box = create_manual_face_box(rgb, mx, my, mw, mh, source="manual")
 
+        active_threshold = float(st.session_state.get("active_threshold", DEFAULT_SCREENING_THRESHOLD))
         result = run_complete_pipeline(
             rgb=rgb,
             metadata=metadata,
             face_box=selected_box,
-            threshold=DEFAULT_SCREENING_THRESHOLD,
+            threshold=active_threshold,
         )
         preproc = result["preprocessing"]
         rules = result["rules"]
 
-        # Semantic color scale aligned cleanly with threshold 46.0
+        # Semantic color scale aligned cleanly with active threshold
         suspicion = float(rules["overall_score"])
         validity = round(max(0.0, min(100.0, 100.0 - suspicion)), 1)
-        if suspicion < DEFAULT_SCREENING_THRESHOLD:
+        high_cutoff = max(active_threshold + 10.0, 56.0)
+        if suspicion < active_threshold:
             sem_cls, sem_label = "sem-low", "Low Suspicion"
             bar_color, msg_color = "#059669", "#065F46"
             summary_txt = "Looks consistent with natural colour & skin texture."
-        elif suspicion < 56.0:
+        elif suspicion < high_cutoff:
             sem_cls, sem_label = "sem-med", "Medium Suspicion"
             bar_color, msg_color = "#D97706", "#92400E"
             summary_txt = "Moderate smoothing or colour-blending clues detected — review recommended."
@@ -370,7 +373,7 @@ def main() -> None:
                       {summary_txt}
                     </p>
                     <div style="font-size:0.8rem;color:#64748B;margin-bottom:0.85rem;">
-                      Heuristic screening only (morph clue index: {suspicion:.1f}/100). Download the PDF report for full histograms, LBP maps, and formulas.
+                      Heuristic screening only (morph clue index: {suspicion:.1f}/100, cutoff: {active_threshold:.1f}). Download the PDF report for full histograms, LBP maps, and formulas.
                     </div>
                     """,
                     unsafe_allow_html=True,
@@ -439,21 +442,68 @@ def main() -> None:
                 st.pyplot(fig, width="stretch")
                 plt.close(fig)
 
-    # Secondary collapsed dataset benchmark
-    with st.expander("Dataset Dev / Eval Evaluation", expanded=False):
+    # Secondary collapsed dataset benchmark & non-ML statistical calibration
+    has_eval = st.session_state.get("last_eval") is not None
+    with st.expander("Dataset Calibration & Evaluation (No ML)", expanded=has_eval):
         with st.container(key="eval_section"):
-            ds_dir = st.text_input("Dataset folder (genuine/ & morphed/)", value=str(SAMPLES_DIR))
-            if st.button("Run Dev / Eval Split"):
+            st.caption(
+                "Calibrates cutoff threshold τ strictly on the Development split (sample statistics & "
+                "balanced-error sweep — zero ML/AI models) and validates unchanged on Evaluation."
+            )
+            default_ds = str(DATASET_DIR if DATASET_DIR.exists() else SAMPLES_DIR)
+            preset = st.radio(
+                "Choose dataset",
+                ["Benchmark Dataset (dataset/)", "Quick Fixture (samples/)", "Custom folder"],
+                horizontal=True,
+                index=0 if DATASET_DIR.exists() else 1,
+            )
+            if preset == "Benchmark Dataset (dataset/)":
+                ds_dir = str(DATASET_DIR)
+            elif preset == "Quick Fixture (samples/)":
+                ds_dir = str(SAMPLES_DIR)
+            else:
+                ds_dir = st.text_input("Dataset folder (genuine/ & morphed/)", value=default_ds)
+
+            col_cal, col_rst = st.columns([2.2, 1.0])
+            with col_cal:
+                run_cal = st.button("Calibrate & Run Dev / Eval Split", width="stretch")
+            with col_rst:
+                active_t = float(st.session_state.get("active_threshold", DEFAULT_SCREENING_THRESHOLD))
+                if abs(active_t - DEFAULT_SCREENING_THRESHOLD) > 1e-6:
+                    if st.button(f"Reset Default ({DEFAULT_SCREENING_THRESHOLD:.1f})", width="stretch"):
+                        st.session_state["active_threshold"] = DEFAULT_SCREENING_THRESHOLD
+                        st.session_state["pdf_bytes"] = None
+                        st.rerun()
+
+            if run_cal:
                 try:
                     ev = evaluate_labelled_dataset(ds_dir, dev_ratio=0.5, seed=42)
-                    st.caption(f"Threshold tuned on Dev only: {ev['tuned_threshold']:.2f}")
-                    c1, c2, c3, c4 = st.columns(4)
-                    c1.metric("Dev FAR", f"{ev['dev']['far']*100:.1f}%")
-                    c2.metric("Dev Miss", f"{ev['dev']['miss_rate']*100:.1f}%")
-                    c3.metric("Eval FAR", f"{ev['eval']['far']*100:.1f}%")
-                    c4.metric("Eval Miss", f"{ev['eval']['miss_rate']*100:.1f}%")
+                    st.session_state["last_eval"] = ev
+                    st.session_state["active_threshold"] = float(ev["tuned_threshold"])
+                    st.session_state["pdf_bytes"] = None
+                    st.rerun()
                 except (FileNotFoundError, ValueError, ImageValidationError) as exc:
                     st.error(str(exc))
+
+            ev = st.session_state.get("last_eval")
+            if ev is not None:
+                cnt = ev["counts"]
+                gb = ev["genuine_baseline"]
+                def_eval = ev["default_threshold_eval"]
+                st.caption(
+                    f"Dataset: {cnt['total']} images ({cnt['genuine']} genuine, {cnt['morphed']} morphed) | "
+                    f"Calibrated τ = {ev['tuned_threshold']:.2f} (active) | "
+                    f"Dev genuine baseline: {gb['mean_score']:.1f} ± {gb['std_score']:.1f}"
+                )
+                c1, c2, c3, c4 = st.columns(4)
+                c1.metric("Dev FAR", f"{ev['dev']['far']*100:.1f}%")
+                c2.metric("Dev Miss", f"{ev['dev']['miss_rate']*100:.1f}%")
+                c3.metric("Eval FAR", f"{ev['eval']['far']*100:.1f}%")
+                c4.metric("Eval Miss", f"{ev['eval']['miss_rate']*100:.1f}%")
+                st.caption(
+                    f"Uncalibrated default ({DEFAULT_SCREENING_THRESHOLD:.1f}) Eval Miss: {def_eval['miss_rate']*100:.1f}% "
+                    f"→ Calibrated ({ev['tuned_threshold']:.2f}) Eval Miss: {ev['eval']['miss_rate']*100:.1f}%"
+                )
 
 
 if __name__ == "__main__":

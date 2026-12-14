@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import json
 from pathlib import Path
 from typing import Any
 
@@ -809,12 +810,21 @@ def evaluate_labelled_dataset(
         for p in paths:
             rgb, meta = validate_and_load_path(p)
             res = run_complete_pipeline(rgb, meta, threshold=DEFAULT_SCREENING_THRESHOLD)
+            cm = res["rules"]["core_metrics"]
             out.append(
                 {
                     "filename": p.name,
                     "label": label,
                     "score": res["rules"]["overall_score"],
                     "face_source": res["preprocessing"]["selected_box"].source,
+                    "indicators": {
+                        "core_lap_var_norm": cm["core_lap_var_norm"],
+                        "core_med3_res": cm["core_med3_res"],
+                        "core_ms_edge_sharpness": cm["core_ms_edge_sharpness"],
+                        "core_ghost_ratio": cm["core_ghost_ratio"],
+                        "lbp_entropy_59": res["lbp"]["summary"]["whole_mean_entropy_59"],
+                        "hist_occupied_frac": res["histogram"]["summary"]["block_mean_occupied_fraction"],
+                    },
                 }
             )
         return out
@@ -822,7 +832,27 @@ def evaluate_labelled_dataset(
     dev_records = _score_subset(gen_dev, "genuine") + _score_subset(mor_dev, "morphed")
     eval_records = _score_subset(gen_eval, "genuine") + _score_subset(mor_eval, "morphed")
 
-    # Tune threshold strictly on Development subset ONLY
+    def _summarize_group(records: list[dict[str, Any]], label: str) -> dict[str, Any]:
+        grp = [r for r in records if r["label"] == label]
+        scores = np.array([r["score"] for r in grp], dtype=np.float64)
+        ind_keys = list(grp[0]["indicators"].keys()) if grp else []
+        ind_stats = {}
+        for k in ind_keys:
+            vals = np.array([r["indicators"][k] for r in grp], dtype=np.float64)
+            ind_stats[k] = {
+                "mean": round(float(np.mean(vals)), 5),
+                "std": round(float(np.std(vals)), 5),
+            }
+        return {
+            "count": len(grp),
+            "mean_score": round(float(np.mean(scores)), 3) if len(scores) else 0.0,
+            "std_score": round(float(np.std(scores)), 3) if len(scores) else 0.0,
+            "min_score": round(float(np.min(scores)), 3) if len(scores) else 0.0,
+            "max_score": round(float(np.max(scores)), 3) if len(scores) else 0.0,
+            "indicators": ind_stats,
+        }
+
+    # Tune threshold strictly on Development subset ONLY (1D minimum balanced-error sweep; ZERO ML)
     dev_scores = sorted(set(r["score"] for r in dev_records))
     candidates = [dev_scores[0] - 0.5]
     for i in range(len(dev_scores) - 1):
@@ -841,17 +871,67 @@ def evaluate_labelled_dataset(
             best_tau = tau
             best_dev_metrics = m
 
-    # Evaluate frozen threshold UNCHANGED on Evaluation subset
+    # Evaluate frozen threshold UNCHANGED on Evaluation subset, alongside uncalibrated default baseline
     eval_metrics = _compute_metrics_at_threshold(eval_records, best_tau)
+    default_eval_metrics = _compute_metrics_at_threshold(eval_records, DEFAULT_SCREENING_THRESHOLD)
 
     return {
         "dataset_dir": str(root.resolve()),
         "dev_ratio": dev_ratio,
         "seed": seed,
+        "calibration_method": (
+            "Non-ML 1D balanced-error threshold sweep + closed-form sample mean/std "
+            "genuine baseline strictly on Dev split"
+        ),
         "tuned_threshold": round(float(best_tau), 3),
+        "counts": {
+            "total": len(gen_files) + len(mor_files),
+            "genuine": len(gen_files),
+            "morphed": len(mor_files),
+            "dev": len(dev_records),
+            "eval": len(eval_records),
+        },
+        "genuine_baseline": _summarize_group(dev_records, "genuine"),
+        "morphed_dev_stats": _summarize_group(dev_records, "morphed"),
         "dev": best_dev_metrics,
         "eval": eval_metrics,
+        "default_threshold_eval": default_eval_metrics,
         "dev_records": dev_records,
         "eval_records": eval_records,
         "sensitivity_notes": SENSITIVITY_NOTES,
     }
+
+
+def save_calibration_profile(
+    eval_result: dict[str, Any],
+    output_path: str | Path | None = None,
+) -> Path:
+    """Persist a non-ML threshold calibration profile derived solely from Dev statistics."""
+    reports_dir = Path(__file__).resolve().parent.parent / "reports"
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    out_path = Path(output_path) if output_path is not None else reports_dir / "calibration_profile.json"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    payload = {
+        "calibrated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "dataset_dir": eval_result["dataset_dir"],
+        "method": eval_result["calibration_method"],
+        "tuned_threshold": float(eval_result["tuned_threshold"]),
+        "counts": eval_result["counts"],
+        "genuine_baseline": eval_result["genuine_baseline"],
+        "dev_metrics": eval_result["dev"],
+        "eval_metrics": eval_result["eval"],
+    }
+    out_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return out_path
+
+
+def load_calibration_profile(profile_path: str | Path) -> dict[str, Any]:
+    """Load and validate a saved non-ML threshold calibration JSON profile."""
+    path = Path(profile_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"Calibration profile not found: '{path}'")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if "tuned_threshold" not in data:
+        raise ValueError(f"Invalid calibration profile '{path}': missing 'tuned_threshold'.")
+    return data
